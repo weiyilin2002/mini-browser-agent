@@ -36,6 +36,16 @@
 - `uv run pytest`：6 passed
 - `uv run ruff check .`：All checks passed
 
+### 独立验收修复（2026-11-30）
+
+验收发现并修复 3 个问题：
+
+1. **BUG（中高）**：`agent.py` 中 assistant 消息的 `tool_calls.function.arguments` 使用 `str(dict)` 而非 `json.dumps()`，产生 Python repr（单引号、`True`），非合法 JSON，回放给模型时会导致 API 400。已改为 `json.dumps(..., ensure_ascii=False)`，并新增回归测试 `test_assistant_tool_calls_serialized_as_json`。
+2. **BUG（中）**：`FakeLLM.chat()` 保存 `messages` 的引用而非快照，AgentLoop 后续追加会污染请求记录，导致测试脆弱。已改为 `copy.deepcopy`。
+3. **文档不一致（中）**：`README.md` 的 Quick Start 引用了尚未实现的 `server.py`。已标注为"M5 待实现"。
+
+修复后：`uv run pytest` 7 passed；`uv run ruff check .` All checks passed。
+
 ---
 
 ## 约定
