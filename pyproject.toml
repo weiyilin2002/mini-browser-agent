@@ -1,0 +1,52 @@
+[project]
+name = "mini-browser-agent"
+version = "0.1.0"
+description = "Lightweight reimplementation of browser-use 1.0 core execution pipeline"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [{ name = "weiyi" }]
+
+# ── 生产运行时依赖（8 个，符合 ≤8 约束）──────────────────────────
+dependencies = [
+    "httpx>=0.27",          # OpenAI 兼容 API HTTP 客户端
+    "websockets>=13",       # CDP 协议 WebSocket 通信
+    "Pillow>=10",           # 截图校验 + 降采样
+    "pydantic>=2.9",        # 结构化校验 + 数据模型
+    "fastapi>=0.115",       # HTTP 服务层
+    "uvicorn>=0.32",        # ASGI 服务器
+    "aiosqlite>=0.20",      # 异步 SQLite 记录
+    "python-dotenv>=1",     # .env 环境变量加载
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mini_browser_agent"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+filterwarnings = [
+    "error",
+    "ignore::DeprecationWarning:websockets.*",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+ignore = ["E501"]  # line length handled by formatter
