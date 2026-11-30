@@ -9,6 +9,7 @@ All code independently implemented.
 
 from __future__ import annotations
 
+import json
 import time
 from typing import Any
 
@@ -159,7 +160,10 @@ class AgentLoop:
                     {
                         "id": tc.id or f"call_{i}",
                         "type": "function",
-                        "function": {"name": tc.name, "arguments": str(tc.arguments)},
+                        "function": {
+                            "name": tc.name,
+                            "arguments": json.dumps(tc.arguments, ensure_ascii=False),
+                        },
                     }
                     for i, tc in enumerate(resp.tool_calls)
                 ]

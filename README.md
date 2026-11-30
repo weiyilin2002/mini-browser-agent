@@ -34,8 +34,8 @@ uv sync --extra dev
 # Run tests (zero paid API calls)
 uv run pytest
 
-# Start server (requires LLM_API_KEY)
-uv run uvicorn mini_browser_agent.server:app --host 0.0.0.0 --port 8000
+# Start server (M5 — not yet implemented)
+# uv run uvicorn mini_browser_agent.server:app --host 0.0.0.0 --port 8000
 ```
 
 ## Tech Stack

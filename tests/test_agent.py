@@ -6,10 +6,12 @@ Full branch tests (timeout, max_steps, placeholder, structured) added in M3.
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from mini_browser_agent.agent import AgentLoop
-from mini_browser_agent.models import RunStatus, Usage
+from mini_browser_agent.models import ChatResponse, RunStatus, ToolCall, Usage
 
 from .conftest import FakeLLM, finish_call, python_call, text_response
 
@@ -68,13 +70,11 @@ async def test_smoke_usage_accumulated():
 
 @pytest.mark.asyncio
 async def test_smoke_max_steps():
-    """If FakeLLM never calls finish, the loop hits max_steps."""
-    # Script that always returns python() — but since python() raises
-    # NotImplementedError in M0, we use text responses instead.
-    # Each text response is an implicit finish, so we need a different approach:
-    # use a script that returns a non-finish, non-python tool call.
-    from mini_browser_agent.models import ChatResponse, ToolCall
+    """If FakeLLM never returns finish, the loop hits max_steps.
 
+    Uses an unrecognized tool call (neither finish nor python): in M0 the loop
+    silently ignores it and continues, eventually exhausting max_steps.
+    """
     llm = FakeLLM([
         ChatResponse(
             content=None,
@@ -118,3 +118,35 @@ async def test_smoke_messages_built_correctly():
     assert "browser" in messages[0]["content"].lower()
     assert messages[1]["role"] == "user"
     assert messages[1]["content"] == "Open example.com"
+
+
+@pytest.mark.asyncio
+async def test_assistant_tool_calls_serialized_as_json():
+    """Assistant tool_calls.arguments must be valid JSON (OpenAI protocol).
+
+    Regression test: str(dict) produces Python repr (single quotes, True),
+    which is not valid JSON and would cause a 400 when replayed to the model.
+    """
+    llm = FakeLLM([
+        # First: a non-finish tool call → assistant message is appended, loop continues
+        ChatResponse(
+            content=None,
+            tool_calls=[ToolCall(name="some_tool", arguments={"key": "value", "num": 1})],
+            finish_reason="tool_calls",
+            usage=Usage(),
+        ),
+        # Second: finish
+        finish_call(result="ok", success=True),
+    ])
+    loop = AgentLoop(llm, task="test", max_steps=10)
+    await loop.run()
+
+    # The second request's messages include the first assistant message (with tool_calls)
+    second_request_messages = llm.requests[1]["messages"]
+    assistant_msgs = [m for m in second_request_messages if m.get("tool_calls")]
+    assert len(assistant_msgs) == 1, "expected exactly one assistant message with tool_calls"
+
+    args_str = assistant_msgs[0]["tool_calls"][0]["function"]["arguments"]
+    # Must be valid JSON, not Python repr
+    parsed = json.loads(args_str)
+    assert parsed == {"key": "value", "num": 1}

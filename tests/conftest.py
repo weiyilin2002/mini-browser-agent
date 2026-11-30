@@ -8,6 +8,7 @@ Design reference: browser-use tests/ci/conftest.py (script(), env isolation)
 
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 import pytest
@@ -64,10 +65,14 @@ class FakeLLM(LLMClient):
         tools: list[dict[str, Any]] | None = None,
         tool_choice: str | dict[str, Any] | None = None,
     ) -> ChatResponse:
-        """Return the next scripted response, recording the request."""
+        """Return the next scripted response, recording the request.
+
+        The request is deep-copied so that later mutation of the message list
+        by the AgentLoop does not corrupt the recorded history.
+        """
         self.requests.append({
-            "messages": messages,
-            "tools": tools,
+            "messages": copy.deepcopy(messages),
+            "tools": copy.deepcopy(tools) if tools is not None else None,
             "tool_choice": tool_choice,
         })
         if not self._scripts:
