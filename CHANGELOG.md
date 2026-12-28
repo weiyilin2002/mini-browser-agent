@@ -72,6 +72,26 @@
 
 ---
 
+## [M2] CDP 驱动 — 2026-12-28
+
+### 新增功能
+
+- `src/mini_browser_agent/cdp.py`：独立实现裸 CDP 驱动与无头浏览器管理（无 Playwright / browser-harness，零新增依赖）：
+  - `find_chromium_binary()`：支持 `CHROME_PATH`/`CHROMIUM_PATH`、`shutil.which` 及 Windows/macOS/Linux 常见路径自动探测。
+  - `HeadlessBrowser`：`--headless=new --remote-debugging-port=<随机端口> --user-data-dir=<临时目录>` 启动无头 Chrome/Chromium，支持容器 `--no-sandbox` 自动判断、`trust_env=False` 轮询 `/json/list`、独立标签页 `new_tab`/`list_tabs`/`close_tab`、`close()` 杀进程树并清理临时目录。
+  - `CDPClient`：基于 `websockets.asyncio.client.connect`（`max_size=64 MiB`），实现 `id` 递增 + `asyncio.Future` 并发配对、默认 30s 请求超时、协议错误转 `CDPError`、断连时统一唤醒所有挂起请求及可选事件监听。
+  - `CDPPage`：实现 `goto`（`readyState` 轮询等待）、`js`（`returnByValue` + `awaitPromise` + 异常转 `JSExecutionError`）、`page_info`、`ax_tree`（跳过 `ignored`/噪声节点并保持子节点遍历）、`click`、`type_text`、`press_key`、`screenshot`（Pillow 校验 + 最长边 2048px 降采样 JPEG + 落盘 `screenshots/`）、`cdp` 原始命令兜底。
+  - `install_cdp_helpers()`：对接 `repl.py` 预留钩子，通过 worker 主线程非运行态 `event_loop.run_until_complete()` 注入 9 个同步 browser helpers 及 `atexit` 清理。
+- `tests/test_cdp.py`：新增 7 个 `data:` URL 集成测试（零外网、零付费 API），覆盖浏览器生命周期与标签页管理、CDP 并发配对/错误/断连唤醒、`goto`/`page_info`/`js`、`ax_tree` 过滤、`click`/`type_text`/`press_key`、超长页面截图降采样、以及 REPL+CDP 端到端超时重启后浏览器状态存活验证。
+
+### 测试结果
+
+- `uv run pytest -v`：25 passed in 19.94s（7 个 M0 + 11 个 M1 + 7 个 M2，零警告）
+- `uv run ruff check .`：All checks passed!
+- 阶段收尾归档完成（状态：`DONE`）
+
+---
+
 ## 约定
 
 - 状态格式：TODO / IN_PROGRESS / TESTING / DONE / BLOCKED

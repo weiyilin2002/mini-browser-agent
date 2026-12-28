@@ -11,13 +11,13 @@
 |---|---|---|---|---|
 | M0 项目骨架 | 6 | 6 | DONE | 1-2 天 |
 | M1 REPL 引擎 | 8 | 8 | DONE | 4-5 天 |
-| M2 CDP 驱动 | 7 | 0 | TODO | 3-4 天 |
+| M2 CDP 驱动 | 7 | 7 | DONE | 3-4 天 |
 | M3 Agent 主循环 | 10 | 0 | TODO | 4-5 天 |
 | M4 上下文工程 | 5 | 0 | TODO | 3-4 天 |
 | M5 服务化部署 | 8 | 0 | TODO | 4-5 天 |
 | M5b 前端 Web UI | 4 | 0 | TODO | 1-2 天 |
 | M6 打磨评测 | 4 | 0 | TODO | 1-2 周 |
-| **合计** | **52** | **14** | | **~5-6 周** |
+| **合计** | **52** | **21** | | **~5-6 周** |
 
 ---
 
@@ -60,16 +60,17 @@
 
 > 前置依赖：M0（可与 M1 后期并行）| 出口标准：data: URL 集成测试全绿
 > 参考：`browser_use/browser/browser.py`（1417行）、`local.py`（617行）
+> ✅ 已完成（2026-12-28）
 
 | ID | 任务 | 优先级 | 状态 | 验收标准 |
 |---|---|---|---|---|
-| M2-1 | Chromium 启动：--headless=new + 随机端口 + 轮询 /json/list 取 WS 地址 | P0 | TODO | Chromium 启动并获取 WS 地址 |
-| M2-2 | CDP 客户端：websockets 连接、id 递增 + future 配对、单请求超时 30s | P0 | TODO | CDP 命令发送/接收配对正确 |
-| M2-3 | helper: goto（导航 + readyState 轮询等待） | P0 | TODO | 导航到 data: URL 成功 |
-| M2-4 | helper: js（Runtime.evaluate returnByValue，异常转 Python 异常） | P0 | TODO | JS 执行返回值正确 |
-| M2-5 | helpers: page_info、ax_tree、click、type_text、press_key | P0 | TODO | 各 helper 功能正确 |
-| M2-6 | helper: screenshot（Page.captureScreenshot → Pillow 校验 + 降采样 2048px） | P0 | TODO | 超长截图被降采样 |
-| M2-7 | CDP 集成测试：data: URL 页面测试 goto/js/ax_tree/screenshot | P0 | TODO | 集成测试全绿 |
+| M2-1 | Chromium 启动：--headless=new + 随机端口 + 轮询 /json/list 取 WS 地址 | P0 | DONE | Chromium 启动并获取 WS 地址 |
+| M2-2 | CDP 客户端：websockets 连接、id 递增 + future 配对、单请求超时 30s | P0 | DONE | CDP 命令发送/接收配对正确 |
+| M2-3 | helper: goto（导航 + readyState 轮询等待） | P0 | DONE | 导航到 data: URL 成功 |
+| M2-4 | helper: js（Runtime.evaluate returnByValue，异常转 Python 异常） | P0 | DONE | JS 执行返回值正确 |
+| M2-5 | helpers: page_info、ax_tree、click、type_text、press_key | P0 | DONE | 各 helper 功能正确 |
+| M2-6 | helper: screenshot（Page.captureScreenshot → Pillow 校验 + 降采样 2048px） | P0 | DONE | 超长截图被降采样 |
+| M2-7 | CDP 集成测试：data: URL 页面测试 goto/js/ax_tree/screenshot | P0 | DONE | 集成测试全绿 |
 
 ---
 
@@ -178,12 +179,14 @@ M0 ──► M2 ──┘                  ├──► M5 ──► M5b ──�
 | 2026-11-30 | M0 | 完成项目骨架：pyproject + 包结构 + FakeLLM + 冒烟测试（6 绿）+ 首次提交 | Coding Agent |
 | 2026-12-28 | M1 | 完成 REPL 执行引擎最小 MVP（`CellResult` + `repl.py` + 11 条回归测试），待用户验收测试（Linux 平台双平台验证待部署期补测） | Coding Agent |
 | 2026-12-28 | M1 | 用户手动测试通过，M1 状态更新为 DONE 并提交 Git | Coding Agent |
+| 2026-12-28 | M2 | 完成 CDP 驱动最小 MVP（`cdp.py` + 7 项 `data:` URL 集成测试，含 REPL+CDP 端到端超时恢复验证），待用户验收测试 | Coding Agent |
+| 2026-12-28 | M2 | 完成 M2 收尾归档，状态更新为 DONE 并提交 Git（暂停开发，下一阶段 M3） | Coding Agent |
 
 ---
 
 ## 验收检查清单（Definition of Done）
 
-- [x] `pytest` 全绿（FakeLLM + 真实 Chromium，零付费 API）—— M0 阶段 6 测试绿（真实 Chromium 待 M2）
+- [x] `pytest` 全绿（FakeLLM + 真实 Chromium，零付费 API）—— M0~M2 共 25 项测试全绿（含真实无头 Chromium 集成测试）
 - [ ] 服务器上 1 个真实任务端到端跑通，steps/usage/cost 有记录
 - [ ] REPL 超时恢复在 Windows 与 Linux 双平台通过
 - [ ] Docker 单容器可一键重建，重启服务历史记录不丢

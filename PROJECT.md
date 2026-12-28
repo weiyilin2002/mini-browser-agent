@@ -260,6 +260,7 @@ GET  /health          → 存活检查
 ### M2 CDP 驱动（3-4 天）
 - **内容**：`cdp.py` 全部机制（5.2 节）
 - **验收**：data: URL 集成测试全绿；screenshot 降采样测试通过
+- **验收回填（2026-12-28，DONE）**：完成无头 Chrome/Chromium 启动与标签页管理、websockets 裸 CDP 客户端（id/Future 并发配对、断连唤醒）、9 个页面 helpers（含 Pillow 2048px 截图降采样）及 REPL 同步桥接；7 项 data: URL 集成测试（含 REPL 超时重启后浏览器状态存活验证）全绿。
 
 ### M3 Agent 主循环（4-5 天）
 - **内容**：`agent.py` 的 1-4 条（工具循环、预算、交付保障、partial 兜底）+ 自写系统提示词
