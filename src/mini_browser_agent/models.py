@@ -77,3 +77,32 @@ class Result(BaseModel):
     cost: float = 0.0
     partial: dict[str, Any] | None = None
     error: str | None = None
+
+
+class CellResult(BaseModel):
+    """Structured result returned by executing a single REPL cell."""
+
+    n: int
+    output: str = ""
+    error: str | None = None
+    error_type: str | None = None
+    value: Any = None
+    images: list[dict[str, str]] = Field(default_factory=list)
+    output_file: str = ""
+    timed_out: bool = False
+    restarted: bool = False
+    truncated: bool = False
+
+    def __getitem__(self, key: str) -> Any:
+        return getattr(self, key)
+
+    def to_tool_text(self) -> str:
+        """Format cell output and error text for sending back to the LLM."""
+        parts: list[str] = []
+        if self.output:
+            trimmed = self.output.rstrip()
+            if trimmed:
+                parts.append(trimmed)
+        if self.error:
+            parts.append(self.error)
+        return "\n".join(parts) if parts else "(no output)"

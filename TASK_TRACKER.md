@@ -1,6 +1,6 @@
 # TASK_TRACKER.md — 开发任务、优先级、进度与验收状态
 
-> 版本：v1.1 | 创建日期：2026-11-30 | 更新日期：2026-11-30
+> 版本：v1.1 | 创建日期：2026-11-30 | 更新日期：2026-12-28
 > 状态图例：TODO 未开始 | IN_PROGRESS 进行中 | TESTING 测试中 | DONE 已完成 | BLOCKED 阻塞
 
 ---
@@ -10,14 +10,14 @@
 | 里程碑 | 任务数 | 已完成 | 状态 | 预计时长 |
 |---|---|---|---|---|
 | M0 项目骨架 | 6 | 6 | DONE | 1-2 天 |
-| M1 REPL 引擎 | 8 | 0 | TODO | 4-5 天 |
+| M1 REPL 引擎 | 8 | 8 | DONE | 4-5 天 |
 | M2 CDP 驱动 | 7 | 0 | TODO | 3-4 天 |
 | M3 Agent 主循环 | 10 | 0 | TODO | 4-5 天 |
 | M4 上下文工程 | 5 | 0 | TODO | 3-4 天 |
 | M5 服务化部署 | 8 | 0 | TODO | 4-5 天 |
 | M5b 前端 Web UI | 4 | 0 | TODO | 1-2 天 |
 | M6 打磨评测 | 4 | 0 | TODO | 1-2 周 |
-| **合计** | **52** | **6** | | **~5-6 周** |
+| **合计** | **52** | **14** | | **~5-6 周** |
 
 ---
 
@@ -41,17 +41,18 @@
 
 > 前置依赖：M0 | 出口标准：4 条回归测试全绿；Windows + Linux 双平台通过
 > 参考：`browser_use/repl/session.py`（595行）、`worker.py`（1339行）
+> ✅ 已完成（2026-12-28，Windows 验收通过；Linux 待 M5 容器部署补测）
 
 | ID | 任务 | 优先级 | 状态 | 验收标准 |
 |---|---|---|---|---|
-| M1-1 | Repl 父进程：loopback TCP 服务器 + 随机 token 认证 | P0 | TODO | worker 反连成功，token 校验通过 |
-| M1-2 | worker 子进程入口：反连父进程、首行发 token、接收并 exec cell | P0 | TODO | cell 执行结果正确返回 |
-| M1-3 | 进程组隔离：POSIX killpg + Windows Job Object(ctypes) + taskkill 兜底 | P0 | TODO | 孙进程随 worker 一起死 |
-| M1-4 | 超时恢复：cell 超时 → kill 整树 → 下次 call 自动重启 → 返回超时提示 | P0 | TODO | sleep 超时后变量丢失但文件存活 |
-| M1-5 | 输出落盘：每 cell stdout/stderr → cells/NNNN.txt；截断 12k 字符 | P0 | TODO | 被杀 cell 的部分输出可读 |
-| M1-6 | checkpoint：原子写 JSON(tmp+os.replace)；partial.json；cell 编号跨 worker 连续 | P0 | TODO | checkpoint 写入 partial.json |
-| M1-7 | 父进程死亡自杀：worker 后台线程监视父 pid | P1 | TODO | 父退出后 worker 自动退出 |
-| M1-8 | REPL 回归测试：状态持久、超时恢复、部分输出、checkpoint、无浏览器报错 | P0 | TODO | 5 条回归测试全绿 |
+| M1-1 | Repl 父进程：loopback TCP 服务器 + 随机 token 认证 | P0 | DONE | worker 反连成功，token 校验通过 |
+| M1-2 | worker 子进程入口：反连父进程、首行发 token、接收并 exec cell | P0 | DONE | cell 执行结果正确返回 |
+| M1-3 | 进程组隔离：POSIX killpg + Windows Job Object(ctypes) + taskkill 兜底 | P0 | DONE | 孙进程随 worker 一起死 |
+| M1-4 | 超时恢复：cell 超时 → kill 整树 → 下次 call 自动重启 → 返回超时提示 | P0 | DONE | sleep 超时后变量丢失但文件存活 |
+| M1-5 | 输出落盘：每 cell stdout/stderr → cells/NNNN.txt；截断 12k 字符 | P0 | DONE | 被杀 cell 的部分输出可读 |
+| M1-6 | checkpoint：原子写 JSON(tmp+os.replace)；partial.json；cell 编号跨 worker 连续 | P0 | DONE | checkpoint 写入 partial.json |
+| M1-7 | 父进程死亡自杀：worker 后台线程监视父 pid | P1 | DONE | 父退出后 worker 自动退出 |
+| M1-8 | REPL 回归测试：状态持久、超时恢复、部分输出、checkpoint、无浏览器报错 | P0 | DONE | 5 条回归测试全绿 |
 
 ---
 
@@ -175,6 +176,8 @@ M0 ──► M2 ──┘                  ├──► M5 ──► M5b ──�
 | 2026-11-30 | — | 创建 TASK_TRACKER.md，初始化全部 48 个任务 | AI Architect |
 | 2026-11-30 | M5b | 用户确认需要前端，新增 M5b 里程碑（4 个任务），合计 52 个任务 | AI Architect |
 | 2026-11-30 | M0 | 完成项目骨架：pyproject + 包结构 + FakeLLM + 冒烟测试（6 绿）+ 首次提交 | Coding Agent |
+| 2026-12-28 | M1 | 完成 REPL 执行引擎最小 MVP（`CellResult` + `repl.py` + 11 条回归测试），待用户验收测试（Linux 平台双平台验证待部署期补测） | Coding Agent |
+| 2026-12-28 | M1 | 用户手动测试通过，M1 状态更新为 DONE 并提交 Git | Coding Agent |
 
 ---
 

@@ -249,11 +249,13 @@ GET  /health          → 存活检查
 ### M0 项目骨架（1-2 天）
 - **内容**：仓库初始化、pyproject（依赖 ≤8 个）、目录结构、pytest + FakeLLM 空循环跑通、README 骨架
 - **验收**：`uv run pytest` 全绿（含一个 FakeLLM 冒烟测试）；git 首次提交
+- **验收回填（2026-11-30，DONE）**：pyproject 8 生产依赖锁定，FakeLLM + Agent 空循环 7 项测试全绿，ruff 零告警。
 
 ### M1 REPL 执行引擎（4-5 天，最硬核，放最前）
 - **内容**：`repl.py` 全部机制（5.3 节 7 条）
 - **参考源码**：`browser_use/repl/session.py`（Repl 类、_kill_tree、_job_for）、`browser_use/repl/worker.py`（main、输出泵）
 - **验收**：5.3 节 4 条回归测试全绿；本机 Windows 与服务器 Linux 双平台通过（跨平台 kill tree 是复现点）
+- **验收回填（2026-12-28，DONE）**：完成 loopback TCP + HMAC token、环境白名单、Windows Job Object / POSIX killpg 进程树清理、dup2 输出落盘与 12k 截断、原子 checkpoint + partial.json、父死自杀线程；本机 Windows 自动化回归（11 项全绿）与手动测试通过，Linux 待 M5 容器部署补测。
 
 ### M2 CDP 驱动（3-4 天）
 - **内容**：`cdp.py` 全部机制（5.2 节）

@@ -48,6 +48,30 @@
 
 ---
 
+## [M1] REPL 执行引擎 — 2026-12-28
+
+### 新增功能
+
+- `src/mini_browser_agent/models.py`：新增 `CellResult` 模型（`n`、`output`、`error`、`error_type`、`value`、`images`、`output_file`、`timed_out`、`restarted`、`truncated`），提供 `__getitem__` 与 `to_tool_text()`。
+- `src/mini_browser_agent/repl.py`：独立实现持久 Python REPL 引擎（父进程 `Repl` + 子进程 `--worker`）：
+  - 跨平台通信：loopback TCP（`127.0.0.1` 临时端口）+ HMAC 随机 token 校验，无 POSIX 专用 `pass_fds`/`socketpair`。
+  - 环境白名单 `worker_env()`：剥离密钥/token 类环境变量及引导传输变量，防止泄漏进 worker `os.environ`。
+  - 进程树隔离：Windows Job Object（`ctypes` 64 位安全签名 + `KILL_ON_JOB_CLOSE` + worker 自建嵌套 Job 覆盖 `.venv` 启动器场景）+ `taskkill /F /T` 兜底；POSIX `start_new_session` + `os.killpg`。
+  - 超时恢复与取消清理：cell 超时或外部 `CancelledError` 时 kill 整棵进程树，下次 `call()` 自动重启 worker，并返回变量丢失但文件/浏览器存活的明确提示。
+  - 输出落盘与截断：每 cell stdout/stderr（含子进程）通过 `os.dup2` + `O_APPEND | O_BINARY` 重定向至 `cells/NNNN.txt`，`line_buffering` + `write_through` 保障被杀前输出可读；发给模型的文本超过 12,000 字符自动截断并附文件路径。
+  - 持久状态：`checkpoint(filename, value, partial=True)` 原子写 JSON（tmp + `os.replace`）并同步维护 `partial.json`；`cells/NNNN.txt` 编号跨 worker 重启与 `Repl` 实例连续；支持顶层 `await`、末尾表达式自动回显与 `op="eval"`。
+  - 图像处理与浏览器占位：`show_image()` 基于 Pillow 校验、2048px 降采样 JPEG、单 cell 上限 4 张；预置 9 个浏览器 helper 占位并在无浏览器时抛出 `BrowserNotConnectedError`（预留 M2 `cdp.install_cdp_helpers` 挂载钩子）。
+  - 父进程死亡自杀：worker 后台线程监视父进程 PID（Windows `WaitForSingleObject` / POSIX `getppid`），避免孤儿进程。
+- `tests/test_repl.py`：新增 11 个回归测试，覆盖状态持久与 `-P` 防遮蔽、token 认证与无 `pass_fds` 校验、环境白名单、超时恢复与部分输出保留、孙进程清理、外部取消、子进程输出捕获与 12k 截断及连续编号、原子 `checkpoint` 与 `partial.json`、无浏览器 helper 报错、父进程异常退出自杀、`show_image` 降采样与数量上限。
+
+### 测试结果
+
+- `uv run pytest -v`：18 passed in 14.86s（7 个 M0 + 11 个 M1，零警告）
+- `uv run ruff check .`：All checks passed!
+- 用户手动测试通过（状态：`DONE`）
+
+---
+
 ## 约定
 
 - 状态格式：TODO / IN_PROGRESS / TESTING / DONE / BLOCKED
