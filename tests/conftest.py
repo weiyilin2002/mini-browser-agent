@@ -51,13 +51,28 @@ class FakeLLM(LLMClient):
     Records every request for assertion in tests.
     """
 
-    def __init__(self, scripts: list[ChatResponse] | None = None):
-        self._scripts: list[ChatResponse] = list(scripts) if scripts else []
+    def __init__(
+        self,
+        scripts: list[ChatResponse | Exception] | None = None,
+        *,
+        input_cost_per_1m: float = 0.0,
+        output_cost_per_1m: float = 0.0,
+    ):
+        self._scripts: list[ChatResponse | Exception] = list(scripts) if scripts else []
         self.requests: list[dict[str, Any]] = []
+        self.input_cost_per_1m = input_cost_per_1m
+        self.output_cost_per_1m = output_cost_per_1m
 
-    def add_script(self, resp: ChatResponse) -> None:
-        """Append a response to the replay script."""
+    def add_script(self, resp: ChatResponse | Exception) -> None:
+        """Append a response or exception to the replay script."""
         self._scripts.append(resp)
+
+    def estimate_cost(self, usage: Usage) -> float:
+        cost = (
+            usage.input_tokens * self.input_cost_per_1m
+            + usage.output_tokens * self.output_cost_per_1m
+        ) / 1_000_000.0
+        return round(cost, 8)
 
     async def chat(
         self,
@@ -80,7 +95,10 @@ class FakeLLM(LLMClient):
                 "FakeLLM script exhausted: no more scripted responses. "
                 f"Total requests so far: {len(self.requests)}"
             )
-        return self._scripts.pop(0)
+        nxt = self._scripts.pop(0)
+        if isinstance(nxt, Exception):
+            raise nxt
+        return nxt
 
     @property
     def remaining_scripts(self) -> int:

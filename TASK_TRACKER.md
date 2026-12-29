@@ -1,6 +1,6 @@
 # TASK_TRACKER.md — 开发任务、优先级、进度与验收状态
 
-> 版本：v1.1 | 创建日期：2026-11-30 | 更新日期：2026-12-28
+> 版本：v1.1 | 创建日期：2026-11-30 | 更新日期：2026-12-29
 > 状态图例：TODO 未开始 | IN_PROGRESS 进行中 | TESTING 测试中 | DONE 已完成 | BLOCKED 阻塞
 
 ---
@@ -12,12 +12,12 @@
 | M0 项目骨架 | 6 | 6 | DONE | 1-2 天 |
 | M1 REPL 引擎 | 8 | 8 | DONE | 4-5 天 |
 | M2 CDP 驱动 | 7 | 7 | DONE | 3-4 天 |
-| M3 Agent 主循环 | 10 | 0 | TODO | 4-5 天 |
+| M3 Agent 主循环 | 10 | 10 | DONE | 4-5 天 |
 | M4 上下文工程 | 5 | 0 | TODO | 3-4 天 |
 | M5 服务化部署 | 8 | 0 | TODO | 4-5 天 |
 | M5b 前端 Web UI | 4 | 0 | TODO | 1-2 天 |
 | M6 打磨评测 | 4 | 0 | TODO | 1-2 周 |
-| **合计** | **52** | **21** | | **~5-6 周** |
+| **合计** | **52** | **31** | | **~5-6 周** |
 
 ---
 
@@ -78,19 +78,20 @@
 
 > 前置依赖：M1 + M2 | 出口标准：FakeLLM 全分支测试全绿
 > 参考：`loop.py`（1391行）、`prompt.py`（84行）、`llm/__init__.py`（632行）
+> ✅ 已完成（2026-12-29）
 
 | ID | 任务 | 优先级 | 状态 | 验收标准 |
 |---|---|---|---|---|
-| M3-1 | LLM 客户端：chat() → ChatResponse；httpx + OpenAI 兼容协议 | P0 | TODO | 请求/响应解析正确 |
-| M3-2 | 瞬时错误重试：429/5xx/超时 → 单次退避；400 等直接抛出 | P0 | TODO | MockTransport: 503→200 恰好两次请求 |
-| M3-3 | 完善 FakeLLM：脚本回放 + 记录请求，与 LLMClient 接口一致 | P0 | TODO | FakeLLM 可替换 LLMClient |
-| M3-4 | 自写系统提示词：REPL 规约 + 证据纪律 + 交付规则 | P0 | TODO | 提示词含 python/finish 工具说明 |
-| M3-5 | Agent 主循环核心：python(code)→Repl→文本+截图；finish→校验→交付 | P0 | TODO | FakeLLM 驱动两轮完成 |
-| M3-6 | 预算与交付保障：delivery_at、delivery-only turn、占位修复轮 | P0 | TODO | max_steps 触发 delivery-only；占位触发修复 |
-| M3-7 | partial 兜底：超时/步数耗尽 → 读 partial.json | P0 | TODO | 超时返回 partial |
-| M3-8 | 结构化输出：pydantic TypeAdapter 校验 + 修复轮 | P1 | TODO | 校验失败触发修复轮 |
-| M3-9 | Result 模型：status/output/success/steps/duration_s/usage/cost/partial/error | P0 | TODO | Result 字段完整 |
-| M3-10 | Agent 全分支测试：正常/超时/max_steps/占位/结构化 | P0 | TODO | FakeLLM 全分支绿 |
+| M3-1 | LLM 客户端：chat() → ChatResponse；httpx + OpenAI 兼容协议 | P0 | DONE | 请求/响应解析正确 |
+| M3-2 | 瞬时错误重试：429/5xx/超时 → 单次退避；400 等直接抛出 | P0 | DONE | MockTransport: 503→200 恰好两次请求 |
+| M3-3 | 完善 FakeLLM：脚本回放 + 记录请求，与 LLMClient 接口一致 | P0 | DONE | FakeLLM 可替换 LLMClient |
+| M3-4 | 自写系统提示词：REPL 规约 + 证据纪律 + 交付规则 | P0 | DONE | 提示词含 python/finish 工具说明 |
+| M3-5 | Agent 主循环核心：python(code)→Repl→文本+截图；finish→校验→交付 | P0 | DONE | FakeLLM 驱动两轮完成 |
+| M3-6 | 预算与交付保障：delivery_at、delivery-only turn、占位修复轮 | P0 | DONE | max_steps 触发 delivery-only；占位触发修复 |
+| M3-7 | partial 兜底：超时/步数耗尽 → 读 partial.json | P0 | DONE | 超时返回 partial |
+| M3-8 | 结构化输出：pydantic TypeAdapter 校验 + 修复轮 | P1 | DONE | 校验失败触发修复轮 |
+| M3-9 | Result 模型：status/output/success/steps/duration_s/usage/cost/partial/error | P0 | DONE | Result 字段完整 |
+| M3-10 | Agent 全分支测试：正常/超时/max_steps/占位/结构化 | P0 | DONE | FakeLLM 全分支绿 |
 
 ---
 
@@ -181,12 +182,14 @@ M0 ──► M2 ──┘                  ├──► M5 ──► M5b ──�
 | 2026-12-28 | M1 | 用户手动测试通过，M1 状态更新为 DONE 并提交 Git | Coding Agent |
 | 2026-12-28 | M2 | 完成 CDP 驱动最小 MVP（`cdp.py` + 7 项 `data:` URL 集成测试，含 REPL+CDP 端到端超时恢复验证），待用户验收测试 | Coding Agent |
 | 2026-12-28 | M2 | 完成 M2 收尾归档，状态更新为 DONE 并提交 Git（暂停开发，下一阶段 M3） | Coding Agent |
+| 2026-12-29 | M3 | 完成 LLM 客户端、系统提示词与 Agent 主循环最小 MVP（`llm.py` + `prompt.py` + `agent.py` + 16 项新增测试），待用户验收测试 | Coding Agent |
+| 2026-12-29 | M3 | 完成 M3 归档，状态更新为 DONE 并提交 Git 暂存进度（下一阶段起点：M4 上下文工程） | Coding Agent |
 
 ---
 
 ## 验收检查清单（Definition of Done）
 
-- [x] `pytest` 全绿（FakeLLM + 真实 Chromium，零付费 API）—— M0~M2 共 25 项测试全绿（含真实无头 Chromium 集成测试）
+- [x] `pytest` 全绿（FakeLLM + 真实 Chromium，零付费 API）—— M0~M3 共 40 项测试全绿（含 MockTransport、真实 REPL 与无头 Chromium 集成测试）
 - [ ] 服务器上 1 个真实任务端到端跑通，steps/usage/cost 有记录
 - [ ] REPL 超时恢复在 Windows 与 Linux 双平台通过
 - [ ] Docker 单容器可一键重建，重启服务历史记录不丢

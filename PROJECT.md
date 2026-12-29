@@ -266,6 +266,7 @@ GET  /health          → 存活检查
 - **内容**：`agent.py` 的 1-4 条（工具循环、预算、交付保障、partial 兜底）+ 自写系统提示词
 - **参考源码**：`browser_use/agent/loop.py`（Session、python、delivery_at、check_delivery）、`browser_use/agent/prompt.py`
 - **验收**：5.4 节 FakeLLM 全分支测试全绿；FakeLLM 驱动真实 REPL 完成一次端到端假任务
+- **验收回填（2026-12-29，DONE）**：完成 `OpenAIClient`（OpenAI 兼容协议 + 429/5xx/超时单次重试 + `Retry-After` 10s 封顶 + token 成本核算）、自写 `SYSTEM_PROMPT` 与完整 `AgentLoop`（`Repl` 接线、`vision` 开关、`delivery_at`/`max_steps` delivery-only 禁 `python`、占位与 `TypeAdapter` 一次修复轮、`partial.json` 兜底）；8 项 `MockTransport` LLM 单测 + 14 项 Agent 全分支测试（全量 40 项）全绿，ruff 零告警。
 
 ### M4 上下文工程（3-4 天）
 - **内容**：`agent.py` 的 5-6 条（图像裁剪、摘要压缩 + 回滚）

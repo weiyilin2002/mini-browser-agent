@@ -9,6 +9,18 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+from .models import Usage
+
+# Reference prices in USD (or configured currency) per 1M tokens: (input, output).
+# Overridable via LLM_INPUT_COST_PER_1M / LLM_OUTPUT_COST_PER_1M environment variables.
+DEFAULT_MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
+    "deepseek-chat": (0.27, 1.10),
+    "deepseek-reasoner": (0.55, 2.19),
+    "glm-4-flash": (0.0, 0.0),
+    "qwen-plus": (0.40, 1.20),
+    "qwen-vl-plus": (0.80, 2.00),
+}
+
 
 @dataclass(frozen=True)
 class LLMConfig:
@@ -20,9 +32,13 @@ class LLMConfig:
     vision_model: str | None = None
     timeout_s: float = 60.0
     max_retries: int = 1
+    input_cost_per_1m: float | None = None
+    output_cost_per_1m: float | None = None
 
     @classmethod
     def from_env(cls) -> LLMConfig:
+        raw_in = os.environ.get("LLM_INPUT_COST_PER_1M", "").strip()
+        raw_out = os.environ.get("LLM_OUTPUT_COST_PER_1M", "").strip()
         return cls(
             base_url=os.environ.get("LLM_BASE_URL", "https://api.deepseek.com/v1"),
             api_key=os.environ.get("LLM_API_KEY", ""),
@@ -30,7 +46,17 @@ class LLMConfig:
             vision_model=os.environ.get("LLM_VISION_MODEL") or None,
             timeout_s=float(os.environ.get("LLM_TIMEOUT_S", "60")),
             max_retries=int(os.environ.get("LLM_MAX_RETRIES", "1")),
+            input_cost_per_1m=float(raw_in) if raw_in else None,
+            output_cost_per_1m=float(raw_out) if raw_out else None,
         )
+
+    def estimate_cost(self, usage: Usage) -> float:
+        """Estimate monetary cost for ``usage`` from configured or preset per-1M rates."""
+        default_in, default_out = DEFAULT_MODEL_PRICING_PER_1M.get(self.model.lower(), (0.0, 0.0))
+        in_rate = default_in if self.input_cost_per_1m is None else self.input_cost_per_1m
+        out_rate = default_out if self.output_cost_per_1m is None else self.output_cost_per_1m
+        cost = (usage.input_tokens * in_rate + usage.output_tokens * out_rate) / 1_000_000.0
+        return round(cost, 8)
 
 
 @dataclass(frozen=True)

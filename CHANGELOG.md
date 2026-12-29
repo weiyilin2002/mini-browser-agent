@@ -92,6 +92,30 @@
 
 ---
 
+## [M3] Agent 主循环与 LLM 客户端 — 2026-12-29
+
+### 新增功能
+
+- `src/mini_browser_agent/config.py`：`LLMConfig` 新增可选单价配置（`LLM_INPUT_COST_PER_1M` / `LLM_OUTPUT_COST_PER_1M` + 常见模型预设价表）与 `estimate_cost(usage)`。
+- `src/mini_browser_agent/llm.py`：实现 `OpenAIClient(LLMClient)` 与 `LLMError`：
+  - 基于 `httpx.AsyncClient` 调用 OpenAI 兼容 `/chat/completions`，解析 `content`、`tool_calls`（含畸形 JSON 容错）、`finish_reason`、`usage`，并在消息含 `image_url` 时自动切换 `vision_model`。
+  - 瞬时故障（`408` / `429` / `5xx` / 超时 / 传输错误）单次退避重试，尊重 `Retry-After` 并封顶 `10s`；非瞬时错误（`400`/`401` 等）立即抛出 `LLMError`。
+- `src/mini_browser_agent/prompt.py`：独立编写完整 `SYSTEM_PROMPT`、`DELIVERY_ONLY_PROMPT`、`PLACEHOLDER_REPAIR_PROMPT`、`SCHEMA_REPAIR_PROMPT` 与 `build_system_prompt(output_schema)`。
+- `src/mini_browser_agent/agent.py`：补全 `AgentLoop` 核心逻辑：
+  - `python(code)` 接入持久 `Repl.call()`（按剩余时间预算裁剪单步超时），`vision=True` 附带 `image_url` 多模态观察消息，`vision=False` 仅回传文本提示。
+  - 按 `delivery_at = timeout - max(10%·timeout, min(30s, 50%·timeout))` 或 `max_steps` 末轮触发 **delivery-only turn**（移除 `python` 工具并拒绝执行模型强行发出的 `python` 调用）。
+  - 一次修复轮：占位结果检测（空串/`...`/空白/`N/A` 等）触发一次重交，二次仍无效原样接受；`output_model` 经 `pydantic.TypeAdapter` 校验失败触发一次修复轮。
+  - 超时或步数耗尽时自动读取 `partial.json` 填充 `Result.partial` 与兜底 `Result.output`；`LLMError` 收敛为 `RunStatus.ERROR` 并完整汇总 `Result`（含 `cost`）。
+- `tests/test_llm.py` & `tests/test_agent.py` & `tests/conftest.py`：新增 8 个 `MockTransport` LLM 单测与 8 个 `FakeLLM` Agent 全分支测试（含驱动真实 `Repl` 端到端任务）。
+
+### 测试结果
+
+- `uv run pytest -v`：40 passed in 23.99s（零警告）
+- `uv run ruff check .`：All checks passed!
+- 阶段归档完成（状态：`DONE`），等待指令启动 M4
+
+---
+
 ## 约定
 
 - 状态格式：TODO / IN_PROGRESS / TESTING / DONE / BLOCKED
