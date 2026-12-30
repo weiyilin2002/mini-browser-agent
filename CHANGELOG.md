@@ -136,6 +136,51 @@
 
 ---
 
+## [M5] 服务化与部署配置 — 2026-12-30
+
+### 新增功能
+
+- `src/mini_browser_agent/server.py`：实现 FastAPI 服务层（零新增生产依赖）：
+  - `RunStore`：基于 `aiosqlite` 的异步 SQLite 持久化（WAL 模式、`busy_timeout=5000`、`runs` 表含 `created_at` 倒序索引），启动时自动将异常中断遗留的 `running` 记录标记为 `error`。
+  - `RunManager`：同步检查并预留并发槽位（默认 `max_concurrency=2`，满额返回 `429`）、每任务独立 `workspace_root/<run_id>/` 与独立 Chromium 标签页（结束/异常/取消必 `close_tab()`）、密钥仅留服务进程（经 `repl.worker_env()` 隔离）、优雅关闭取消并等待活跃任务。
+  - `create_app(...)` 工厂函数（支持测试注入 `ServerConfig` / `llm_client_factory` / `HeadlessBrowser`）与模块级 `app`，使用 `python-dotenv` 加载 `.env`。
+  - HTTP 路由：`POST /runs`（`202` 异步提交）、`GET /runs`（`limit`/`offset` 倒序分页）、`GET /runs/{run_id}`（`404` 保护）、`GET /runs/{run_id}/files`、`GET /runs/{run_id}/files/{file_path:path}`（严格防 `../` / URL 编码 / 绝对路径穿越）、`GET /health`（附带 Chromium 存活探测）。
+- 部署配置与冒烟脚本：
+  - `Dockerfile`（`python:3.12-slim` + `chromium` + 非 root 用户 `appuser` + `CHROME_NO_SANDBOX=1` + `HEALTHCHECK`）
+  - `docker-compose.yml`（`shm_size: "1g"`、`mem_limit: "3g"`、`pids_limit: 512`、目录挂载 `workspaces/` 与 `data/` 以保留 SQLite WAL 文件、日志轮转）
+  - `.env.example`、`.dockerignore`，并在 `.gitignore` 补充 `data/`
+  - `scripts/smoke.py`（提交 → 轮询 → 打印 `status`/`steps`/`usage`/`cost`/`output`/文件清单）
+- `tests/test_server.py`：新增 6 项零付费集成测试（`httpx.ASGITransport` + `FakeLLM` + 本地无头 Chromium `data:` URL），覆盖 `/health` 正常与降级、提交/轮询/文件列表下载与路径穿越防护、2 并发隔离与第 3 并发 `429` 及标签页回收、重启后 SQLite 历史保留与分页、worker 环境不含 `LLM_API_KEY`、空白任务 `422` 与 `LLMError` 清理。
+
+### 测试结果
+
+- `uv run pytest -v`：55 passed（M0–M4: 49 + M5: 6，零警告）
+- `uv run ruff check .`：All checks passed!
+- 本机人工验收通过，`M5-1`~`M5-6` 归档为 `DONE` 并回填 `PROJECT.md`
+
+### 待补验事项
+
+- `M5-7`（服务器容器启动实测）与 `M5-8`（服务器真实任务冒烟 + M1 Linux 跨平台回归）因本机无 Docker 且 Linux 服务器暂未就绪，保持 `TODO`，待服务器就绪后补验，不阻塞后续 M5b。
+
+---
+
+## [M5b] 前端 Web UI（TESTING） — 2026-12-30
+
+### 新增功能
+
+- `src/mini_browser_agent/static/index.html`（`M5b-1`）：浅色现代开发者控制台单页布局，包含顶部 `/health` 存活与并发状态徽标及 `/docs` 入口、左侧任务提交表单（`task`、3 个快捷示例、`max_steps`/`timeout`/`cell_timeout`/`vision`、`429`/`422` 错误提示条）、右侧任务详情与结果面板（ID 复制、状态徽标、4 个 KPI 指标卡、`output` 复制、`error`/`partial` 展示、工作区文件清单与截图预览弹窗）以及底部分页运行历史表格。
+- `src/mini_browser_agent/static/style.css`（`M5b-3`）：纯 CSS 响应式布局（宽屏双栏、窄屏单栏），无外部字体或 CDN 依赖，含 `running` 状态呼吸灯、各终态配色、表格横向滚动与弹窗样式。
+- `src/mini_browser_agent/static/app.js`（`M5b-2`）：原生 `fetch` 实现 `/health` 自动/手动刷新、`POST /runs` 提交与 `429`/`422` 错误提示、`1.5s` 轮询 `GET /runs/{id}`（进入终态自动停止并刷新历史/文件/健康状态）、`GET /runs` 分页历史与点击切换详情、工作区文件安全路径编码下载与截图预览（全部动态文本通过 `textContent` 渲染防 XSS）。
+- `src/mini_browser_agent/server.py`（`M5b-4`）：新增 `GET /` 返回 `index.html` 与 `app.mount("/static", StaticFiles(...))`，不遮挡 `/runs`、`/health`、`/docs`；`Dockerfile`（`COPY src ./src`）与 `pyproject.toml`（hatchling packages）已自动包含 `static/` 目录，零新增生产依赖。
+- `tests/test_server.py`：新增 `test_static_web_ui_served_without_shadowing_api` 验证 `/`、`/static/style.css`、`/static/app.js` 及 API 路由未受遮挡。
+
+### 测试结果
+
+- `uv run pytest -v`：56 passed in 31.66s（零警告）
+- `uv run ruff check .`：All checks passed!
+
+---
+
 ## 约定
 
 - 状态格式：TODO / IN_PROGRESS / TESTING / DONE / BLOCKED

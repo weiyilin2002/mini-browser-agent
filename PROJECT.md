@@ -277,6 +277,7 @@ GET  /health          → 存活检查
 ### M5 服务化 + 服务器部署（4-5 天）
 - **内容**：`server.py`、SQLite、Dockerfile/compose、服务器部署脚本、真实任务冒烟
 - **验收**：**服务器上完成 1 个真实任务**（如：抓取某公开列表页数据 → 输出 JSON 文件），全程记录 steps/usage/cost 三个数据
+- **验收回填（2026-12-30，M5-1~M5-6 DONE；M5-7/M5-8 待服务器补验）**：完成 `server.py`（FastAPI 路由、`aiosqlite` WAL 持久化、`RunManager` 2 并发限流返回 429 与每任务独立 workspace/标签页隔离、API Key 隔离）、`Dockerfile`/`docker-compose.yml`/`.env.example`/`.dockerignore` 与 `scripts/smoke.py`；新增 6 项零付费集成测试，全量 55 项测试全绿，ruff 零告警。服务器容器启动与真实任务冒烟待 Linux 服务器就绪后补验，不阻塞 M5b。
 
 ### M6 打磨与评测（可选，1-2 周）
 - **内容**：judge 判定（二期）、结构化输出样例、5-10 个真实任务的成功率/成本记录、README 与项目书回填

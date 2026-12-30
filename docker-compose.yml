@@ -1,0 +1,26 @@
+services:
+  mini-browser-agent:
+    build: .
+    container_name: mini-browser-agent
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      CHROME_NO_SANDBOX: "1"
+      WORKSPACE_ROOT: /app/workspaces
+      DB_PATH: /app/data/runs.db
+    # Chromium requires more than Docker's default 64MB /dev/shm.
+    shm_size: "1g"
+    mem_limit: "3g"
+    pids_limit: 512
+    volumes:
+      - ./workspaces:/app/workspaces
+      # Mount a directory (not a single file) so SQLite WAL (-wal / -shm) files persist safely.
+      - ./data:/app/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

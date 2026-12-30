@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mini-browser-agent</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">M</span>
+        <div>
+          <h1 class="brand-title">mini-browser-agent</h1>
+          <p class="brand-subtitle">REPL + CDP 浏览器 Agent 控制台</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="health-badge" class="health-badge is-unknown" role="status" aria-live="polite">
+          <span id="health-dot" class="status-dot" aria-hidden="true"></span>
+          <span id="health-text">正在检测服务状态...</span>
+        </div>
+        <button id="refresh-health-btn" type="button" class="btn btn-ghost btn-sm" title="刷新健康状态">
+          刷新状态
+        </button>
+        <a class="btn btn-ghost btn-sm" href="/docs" target="_blank" rel="noopener">API 文档</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="workspace-grid">
+      <!-- 左侧：任务提交表单 -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">提交任务</h2>
+          <span class="card-hint">POST /runs</span>
+        </div>
+
+        <form id="run-form" class="form" novalidate>
+          <div class="field">
+            <label for="task-input" class="field-label">任务描述</label>
+            <textarea
+              id="task-input"
+              name="task"
+              rows="5"
+              required
+              placeholder="例如：打开 https://example.com，读取页面标题和 h1 文本，保存为 result.json 后交付结果。"
+            ></textarea>
+          </div>
+
+          <div class="examples">
+            <span class="examples-label">示例：</span>
+            <button
+              type="button"
+              class="chip"
+              data-example="打开 https://example.com，读取页面标题和 h1 标题，保存为 result.json 并以 JSON 格式交付。"
+            >读取示例页</button>
+            <button
+              type="button"
+              class="chip"
+              data-example="访问 https://news.ycombinator.com，提取首页前 5 条帖子的标题与链接，保存为 hn_top5.json 后交付。"
+            >HN 前 5 条</button>
+            <button
+              type="button"
+              class="chip"
+              data-example="打开 https://example.com，截取当前页面截图保存至 workspace，并总结页面主要内容。"
+            >截图并总结</button>
+          </div>
+
+          <div class="param-grid">
+            <div class="field">
+              <label for="max-steps-input" class="field-label">最大步数</label>
+              <input id="max-steps-input" name="max_steps" type="number" min="1" max="500" value="50" required>
+            </div>
+            <div class="field">
+              <label for="timeout-input" class="field-label">总超时 (s)</label>
+              <input id="timeout-input" name="timeout" type="number" min="1" max="3600" step="1" value="300" required>
+            </div>
+            <div class="field">
+              <label for="cell-timeout-input" class="field-label">单步超时 (s)</label>
+              <input id="cell-timeout-input" name="cell_timeout" type="number" min="1" max="600" step="1" value="60" required>
+            </div>
+          </div>
+
+          <label class="checkbox-row" for="vision-input">
+            <input id="vision-input" name="vision" type="checkbox">
+            <span>启用视觉输入 (<code>vision</code>)</span>
+            <span class="field-hint">仅多模态视觉模型开启；关闭时截图仍会落盘</span>
+          </label>
+
+          <div id="form-alert" class="alert alert-error" role="alert" hidden></div>
+
+          <button id="submit-btn" type="submit" class="btn btn-primary btn-block">
+            提交任务
+          </button>
+        </form>
+      </div>
+
+      <!-- 右侧：任务详情与结果 -->
+      <div class="card detail-card">
+        <div class="card-header">
+          <h2 class="card-title">任务详情与结果</h2>
+          <span id="polling-indicator" class="polling-indicator" hidden>
+            <span class="status-dot is-pulsing" aria-hidden="true"></span>
+            自动轮询中
+          </span>
+        </div>
+
+        <div id="detail-empty" class="empty-state">
+          <p class="empty-title">尚未选择任务</p>
+          <p class="empty-desc">在左侧提交新任务，或点击下方历史记录查看执行结果与工作区文件。</p>
+        </div>
+
+        <div id="detail-content" class="detail-content" hidden>
+          <div class="detail-meta-top">
+            <div class="run-id-group">
+              <span class="meta-label">ID</span>
+              <code id="detail-run-id" class="id-pill"></code>
+              <button id="copy-run-id-btn" type="button" class="btn btn-ghost btn-xs">复制</button>
+            </div>
+            <span id="detail-status" class="status-badge"></span>
+          </div>
+
+          <p id="detail-timestamps" class="timestamps"></p>
+          <p id="detail-task" class="detail-task"></p>
+
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <span class="kpi-label">步数</span>
+              <span id="kpi-steps" class="kpi-value">-</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">耗时</span>
+              <span id="kpi-duration" class="kpi-value">-</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Tokens</span>
+              <span id="kpi-usage" class="kpi-value">-</span>
+              <span id="kpi-usage-sub" class="kpi-sub"></span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">预估成本</span>
+              <span id="kpi-cost" class="kpi-value">-</span>
+            </div>
+          </div>
+
+          <div id="detail-error-box" class="alert alert-error" hidden>
+            <div class="alert-title">错误信息</div>
+            <pre id="detail-error" class="alert-pre"></pre>
+          </div>
+
+          <div class="section-block">
+            <div class="section-head">
+              <h3 class="section-title">输出结果 (Output)</h3>
+              <button id="copy-output-btn" type="button" class="btn btn-ghost btn-xs">复制输出</button>
+            </div>
+            <pre id="detail-output" class="code-box"></pre>
+          </div>
+
+          <details id="detail-partial-box" class="section-block partial-box" hidden>
+            <summary class="section-title partial-summary">部分检查点 (partial.json)</summary>
+            <pre id="detail-partial" class="code-box code-box-warn"></pre>
+          </details>
+
+          <div class="section-block">
+            <div class="section-head">
+              <h3 class="section-title">工作区文件 (Workspace)</h3>
+            </div>
+            <p id="detail-files-empty" class="muted-note">暂无生成文件</p>
+            <ul id="detail-files-list" class="file-list" hidden></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 底部：运行历史分页表格 -->
+    <section class="card history-card">
+      <div class="card-header">
+        <div class="history-title-group">
+          <h2 class="card-title">运行历史</h2>
+          <span id="history-total" class="count-badge">0</span>
+        </div>
+        <button id="refresh-history-btn" type="button" class="btn btn-ghost btn-sm">刷新列表</button>
+      </div>
+
+      <div id="history-empty" class="empty-state empty-compact">
+        <p class="empty-desc">暂无运行记录</p>
+      </div>
+
+      <div id="history-table-wrap" class="table-wrap" hidden>
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>状态</th>
+              <th>任务内容</th>
+              <th>步数</th>
+              <th>耗时</th>
+              <th>成本</th>
+              <th>创建时间</th>
+            </tr>
+          </thead>
+          <tbody id="history-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="pagination">
+        <button id="prev-page-btn" type="button" class="btn btn-ghost btn-sm" disabled>上一页</button>
+        <span id="page-info" class="page-info">1 / 1</span>
+        <button id="next-page-btn" type="button" class="btn btn-ghost btn-sm" disabled>下一页</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- 截图预览弹窗 -->
+  <div id="image-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="image-modal-title" hidden>
+    <div class="modal-backdrop" data-close-modal="true"></div>
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h3 id="image-modal-title" class="modal-title"></h3>
+        <div class="modal-actions">
+          <a id="image-modal-download" class="btn btn-ghost btn-sm" download>下载</a>
+          <button id="image-modal-close" type="button" class="btn btn-ghost btn-sm" data-close-modal="true">关闭</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <img id="image-modal-img" alt="工作区截图预览">
+      </div>
+    </div>
+  </div>
+</body>
+</html>

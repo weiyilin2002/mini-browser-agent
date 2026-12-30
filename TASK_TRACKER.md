@@ -14,10 +14,10 @@
 | M2 CDP 驱动 | 7 | 7 | DONE | 3-4 天 |
 | M3 Agent 主循环 | 10 | 10 | DONE | 4-5 天 |
 | M4 上下文工程 | 5 | 5 | DONE | 3-4 天 |
-| M5 服务化部署 | 8 | 0 | TODO | 4-5 天 |
-| M5b 前端 Web UI | 4 | 0 | TODO | 1-2 天 |
+| M5 服务化部署 | 8 | 6 | IN_PROGRESS | 4-5 天 |
+| M5b 前端 Web UI | 4 | 0 | TESTING | 1-2 天 |
 | M6 打磨评测 | 4 | 0 | TODO | 1-2 周 |
-| **合计** | **52** | **36** | | **~5-6 周** |
+| **合计** | **52** | **42** | | **~5-6 周** |
 
 ---
 
@@ -113,17 +113,18 @@
 ## M5：服务化 + 服务器部署（4-5 天）
 
 > 前置依赖：M3（M4 可后续补充）| 出口标准：服务器真实任务跑通
+> ✅ 本机代码、集成测试、部署配置文件与冒烟脚本已验收通过（`M5-1`~`M5-6` 为 `DONE`）；`M5-7`（服务器容器启动）与 `M5-8`（服务器真实任务冒烟 + M1 Linux 跨平台回归）待 Linux 服务器就绪后补验，不阻塞后续 M5b。
 
 | ID | 任务 | 优先级 | 状态 | 验收标准 |
 |---|---|---|---|---|
-| M5-1 | FastAPI：POST /runs、GET /runs/{id}、GET /health | P0 | TODO | API 可提交任务并查询结果 |
-| M5-2 | RunManager：并发信号量(2)、超时预算、独立 workspace + Chromium 标签页 | P0 | TODO | 两个并发任务互不干扰 |
-| M5-3 | SQLite 落库：status/steps/usage/cost/耗时/时间戳 | P0 | TODO | 重启后历史记录仍在 |
-| M5-4 | GET /runs/{id}/files + GET /runs 分页 | P1 | TODO | 文件可列出 |
-| M5-5 | 密钥隔离：API key 只进服务进程，worker 环境白名单 | P0 | TODO | worker 环境不含 API key |
-| M5-6 | Dockerfile：python:3.12-slim + chromium + 非 root + shm_size 1g | P0 | TODO | `docker build` 成功 |
-| M5-7 | docker-compose.yml + .env.example + 部署到服务器 | P0 | TODO | 服务器容器启动 |
-| M5-8 | 服务器真实任务冒烟：抓取公开列表页 → JSON，记录数据 | P0 | TODO | 真实任务端到端跑通 |
+| M5-1 | FastAPI：POST /runs、GET /runs/{id}、GET /health | P0 | DONE | API 可提交任务并查询结果 |
+| M5-2 | RunManager：并发信号量(2)、超时预算、独立 workspace + Chromium 标签页 | P0 | DONE | 两个并发任务互不干扰 |
+| M5-3 | SQLite 落库：status/steps/usage/cost/耗时/时间戳 | P0 | DONE | 重启后历史记录仍在 |
+| M5-4 | GET /runs/{id}/files + GET /runs 分页 | P1 | DONE | 文件可列出 |
+| M5-5 | 密钥隔离：API key 只进服务进程，worker 环境白名单 | P0 | DONE | worker 环境不含 API key |
+| M5-6 | Dockerfile：python:3.12-slim + chromium + 非 root + shm_size 1g | P0 | DONE | `docker build` 成功 |
+| M5-7 | docker-compose.yml + .env.example + 部署到服务器（配置文件已就绪，待服务器就绪补验容器启动） | P0 | TODO | 服务器容器启动 |
+| M5-8 | 服务器真实任务冒烟：抓取公开列表页 → JSON，记录数据（`scripts/smoke.py` 已就绪，待服务器就绪补验及 M1 Linux 补测） | P0 | TODO | 真实任务端到端跑通 |
 
 ---
 
@@ -134,10 +135,10 @@
 
 | ID | 任务 | 优先级 | 状态 | 验收标准 |
 |---|---|---|---|---|
-| M5b-1 | 编写 index.html：任务提交表单（task + max_steps/timeout/vision 参数） | P0 | TODO | 表单可填写并提交 |
-| M5b-2 | 编写 app.js：fetch POST /runs → 轮询 GET /runs/{id} → 展示 Result | P0 | TODO | 提交后可看到任务状态和结果 |
-| M5b-3 | 编写 style.css：简洁响应式布局 + 运行历史列表（GET /runs 分页） | P1 | TODO | 历史记录可查看 |
-| M5b-4 | FastAPI 挂载 StaticFiles 路由，Dockerfile 包含 static/ 目录 | P0 | TODO | 服务器访问 / 可看到前端页面 |
+| M5b-1 | 编写 index.html：任务提交表单（task + max_steps/timeout/vision 参数） | P0 | TESTING | 表单可填写并提交 |
+| M5b-2 | 编写 app.js：fetch POST /runs → 轮询 GET /runs/{id} → 展示 Result | P0 | TESTING | 提交后可看到任务状态和结果 |
+| M5b-3 | 编写 style.css：简洁响应式布局 + 运行历史列表（GET /runs 分页） | P1 | TESTING | 历史记录可查看 |
+| M5b-4 | FastAPI 挂载 StaticFiles 路由，Dockerfile 包含 static/ 目录 | P0 | TESTING | 服务器访问 / 可看到前端页面 |
 
 ---
 
@@ -187,12 +188,15 @@ M0 ──► M2 ──┘                  ├──► M5 ──► M5b ──�
 | 2026-12-29 | M3 | 完成 M3 归档，状态更新为 DONE 并提交 Git 暂存进度（下一阶段起点：M4 上下文工程） | Coding Agent |
 | 2026-12-30 | M4 | 完成上下文工程最小 MVP（批量图像裁剪、摘要压缩与回滚校验、前缀缓存取舍注释及 9 项单测/集成测试），待用户验收测试 | Coding Agent |
 | 2026-12-30 | M4 | 全量测试通过（49 passed），M4 归档为 DONE 并提交推送 | Coding Agent |
+| 2026-12-30 | M5 | 完成 FastAPI 服务层、SQLite（aiosqlite WAL）持久化、并发与资源隔离、部署配置与冒烟脚本及 6 项零付费集成测试（`M5-1`~`M5-6` 标为 `TESTING`）；`M5-7`、`M5-8` 及 M1 Linux 补测待服务器就绪后补验，不阻塞 M5b | Coding Agent |
+| 2026-12-30 | M5 | 本机验收通过（55 passed，ruff 零告警），M5-1~M5-6 归档为 DONE 并回填 PROJECT.md（M5-7/M5-8 待服务器补验），准备进入 M5b | Coding Agent |
+| 2026-12-30 | M5b | 完成纯静态开发者控制台 Web UI（`static/index.html`、`style.css`、`app.js`）、`server.py` 挂载 `StaticFiles` 及静态资源测试（56 passed，ruff 零告警），标为 `TESTING` 待人工验收 | Coding Agent |
 
 ---
 
 ## 验收检查清单（Definition of Done）
 
-- [x] `pytest` 全绿（FakeLLM + 真实 Chromium，零付费 API）—— M0~M4 共 49 项测试全绿（含 MockTransport、上下文裁剪/压缩/回滚、真实 REPL 与无头 Chromium 集成测试）
+- [x] `pytest` 全绿（FakeLLM + 真实 Chromium，零付费 API）—— M0~M5 共 55 项测试全绿（含 MockTransport、上下文裁剪/压缩/回滚、FastAPI 服务化并发/持久化/路径防护、真实 REPL 与无头 Chromium 集成测试）
 - [ ] 服务器上 1 个真实任务端到端跑通，steps/usage/cost 有记录
 - [ ] REPL 超时恢复在 Windows 与 Linux 双平台通过
 - [ ] Docker 单容器可一键重建，重启服务历史记录不丢

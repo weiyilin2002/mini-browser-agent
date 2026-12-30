@@ -29,6 +29,7 @@ env/
 
 # Runtime data
 workspaces/
+data/
 runs.db
 runs.db-journal
 runs.db-wal
