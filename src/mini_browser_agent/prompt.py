@@ -105,6 +105,42 @@ SCHEMA_REPAIR_PROMPT = (
     "matching the required JSON schema."
 )
 
+COMPACTION_SYSTEM_PROMPT = """\
+You summarize earlier turns of a browser automation agent run into a compact,
+faithful checkpoint so the agent can continue without exceeding its context
+budget.
+
+Rules:
+- Be concise and structured. Never pad or repeat raw logs.
+- Preserve exact observed facts: URLs, file paths written to workspace,
+  checkpoint filenames, extracted counts/values, errors, and blockers.
+- Never invent or infer unverified results.
+"""
+
+COMPACTION_USER_TEMPLATE = """\
+Summarize the earlier conversation turns below into four short sections:
+1. Goal
+2. Completed Progress
+3. Key Observed Data & Workspace Files
+4. Remaining Work / Next Step
+
+<conversation>
+{transcript}
+</conversation>
+"""
+
+CHECKPOINT_MESSAGE_TEMPLATE = """\
+[Context Checkpoint — earlier turns summarized to stay within context budget]
+
+Original task:
+{task}
+
+Summary of earlier progress:
+{summary}
+
+Continue from the recent turns below without repeating completed actions.
+"""
+
 
 def build_system_prompt(output_schema: dict[str, Any] | None = None) -> str:
     """Build the system prompt, appending JSON schema rules when requested."""

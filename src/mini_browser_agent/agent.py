@@ -1,13 +1,13 @@
 """Agent main loop: orchestrates LLM tool-calling, REPL execution, and delivery guarantees.
 
-Implements M3 core loop mechanisms:
+Implements M3 core loop & M4 context engineering mechanisms:
 - ``python(code)`` -> persistent ``Repl.call()`` -> text + optional multimodal screenshots
 - ``finish(result, success)`` -> placeholder & Pydantic ``TypeAdapter`` validation -> ``Result``
 - Time & step budgets with ``delivery_at`` delivery-only turn (``python`` removed & refused)
 - One-shot repair turns for placeholder deliverables and structured schema mismatches
 - ``partial.json`` fallback on timeout / max_steps, and graceful ``RunStatus.ERROR`` on LLM faults
-
-Context engineering (image pruning & summary compaction) will be added in M4.
+- Batch image pruning (> 20 image messages -> keep latest 2, preserving prompt prefix cache)
+- Client-side summary compaction (> 75% char budget) with size-reduction rollback guard
 
 Design reference: browser-use v1.0.10 ``browser_use/agent/loop.py``.
 All code independently implemented.
@@ -28,6 +28,9 @@ from pydantic import TypeAdapter, ValidationError
 from .llm import LLMClient, LLMError, Message
 from .models import ChatResponse, Result, RunStatus, ToolCall, Usage
 from .prompt import (
+    CHECKPOINT_MESSAGE_TEMPLATE,
+    COMPACTION_SYSTEM_PROMPT,
+    COMPACTION_USER_TEMPLATE,
     DELIVERY_ONLY_PROMPT,
     PLACEHOLDER_REPAIR_PROMPT,
     SCHEMA_REPAIR_PROMPT,
@@ -77,6 +80,200 @@ FINISH_TOOL: dict[str, Any] = {
 
 ALL_TOOLS: list[dict[str, Any]] = [PYTHON_TOOL, FINISH_TOOL]
 DELIVERY_ONLY_TOOLS: list[dict[str, Any]] = [FINISH_TOOL]
+
+# ── Context engineering constants & helpers (M4) ───────────────────
+#
+# Prompt prefix-cache tradeoff for batch image pruning (browser-use benchmark):
+# Rewriting an earlier message invalidates the LLM provider's prompt prefix cache
+# from that point onward. Dropping old screenshots on *every* new image turns
+# every visual step into a cache miss (browser-use internal benchmark: 705 steps,
+# 27.8M input tokens with only 1.6M cached). Accumulating up to PRUNE_IMAGES_AT
+# (20) image-bearing messages and pruning all older ones down to KEEP_IMAGE_MESSAGES
+# (2) in a single batch amortizes cache invalidation while bounding request size.
+PRUNE_IMAGES_AT = 20
+KEEP_IMAGE_MESSAGES = 2
+PRUNED_IMAGE_PLACEHOLDER = "[older screenshot removed]"
+
+DEFAULT_CONTEXT_CHAR_BUDGET = 90_000
+COMPACTION_TRIGGER_RATIO = 0.75
+KEEP_RECENT_TURNS = 2
+_IMAGE_CHAR_ESTIMATE = 1_500
+
+
+def _is_image_part(part: Any) -> bool:
+    return isinstance(part, dict) and part.get("type") == "image_url"
+
+
+def _message_has_image(msg: Message) -> bool:
+    content = msg.get("content")
+    return isinstance(content, list) and any(_is_image_part(part) for part in content)
+
+
+def prune_images(
+    messages: list[Message],
+    *,
+    prune_at: int = PRUNE_IMAGES_AT,
+    keep: int = KEEP_IMAGE_MESSAGES,
+) -> list[Message] | None:
+    """Batch-prune older ``image_url`` blocks once image messages exceed ``prune_at``.
+
+    Returns ``None`` when ``count <= prune_at`` (or nothing changes) so the caller
+    keeps the exact same history and preserves the provider's prompt prefix cache.
+    When triggered, replaces ``image_url`` blocks in all image-bearing messages
+    except the newest ``keep`` with ``PRUNED_IMAGE_PLACEHOLDER``.
+    """
+    image_indices = [i for i, msg in enumerate(messages) if _message_has_image(msg)]
+    if len(image_indices) <= prune_at:
+        return None
+
+    keep_count = max(0, keep)
+    to_prune = set(image_indices[:-keep_count] if keep_count else image_indices)
+    if not to_prune:
+        return None
+
+    pruned: list[Message] = list(messages)
+    for idx in to_prune:
+        orig = pruned[idx]
+        content = orig.get("content")
+        assert isinstance(content, list)
+        new_parts = [
+            {"type": "text", "text": PRUNED_IMAGE_PLACEHOLDER} if _is_image_part(part) else part
+            for part in content
+        ]
+        pruned[idx] = {**orig, "content": new_parts}
+    return pruned
+
+
+def estimate_messages_chars(messages: list[Message]) -> int:
+    """Estimate character footprint of ``messages`` for compaction budgeting.
+
+    Counts text content and serialized tool calls directly, and assigns a fixed
+    budget weight per active image block so raw base64 payloads do not falsely
+    trigger text compaction on step 1 (images are governed by ``prune_images``).
+    """
+    total = 0
+    for msg in messages:
+        content = msg.get("content")
+        if isinstance(content, str):
+            total += len(content)
+        elif isinstance(content, list):
+            for part in content:
+                if _is_image_part(part):
+                    total += _IMAGE_CHAR_ESTIMATE
+                elif isinstance(part, dict):
+                    total += len(str(part.get("text", "")))
+                else:
+                    total += len(str(part))
+        elif content is not None:
+            total += len(str(content))
+
+        tool_calls = msg.get("tool_calls")
+        if isinstance(tool_calls, list):
+            for tc in tool_calls:
+                if isinstance(tc, dict):
+                    fn = tc.get("function") or {}
+                    total += len(str(fn.get("name", "")))
+                    total += len(str(fn.get("arguments", "")))
+    return total
+
+
+def _serialize_for_summary(messages: list[Message]) -> str:
+    """Render messages into compact plain JSON for the compaction summarizer."""
+    sanitized: list[dict[str, Any]] = []
+    for msg in messages:
+        entry: dict[str, Any] = {"role": msg.get("role", "")}
+        content = msg.get("content")
+        if isinstance(content, list):
+            parts = [
+                "[screenshot]" if _is_image_part(p) else str(p.get("text", ""))
+                if isinstance(p, dict)
+                else str(p)
+                for p in content
+            ]
+            entry["content"] = "\n".join(p for p in parts if p)
+        elif content is not None:
+            entry["content"] = content
+        if "tool_calls" in msg:
+            entry["tool_calls"] = msg["tool_calls"]
+        if "tool_call_id" in msg:
+            entry["tool_call_id"] = msg["tool_call_id"]
+        sanitized.append(entry)
+    return json.dumps(sanitized, ensure_ascii=False)
+
+
+async def compact_messages(
+    messages: list[Message],
+    client: LLMClient,
+    *,
+    task: str,
+    char_budget: int = DEFAULT_CONTEXT_CHAR_BUDGET,
+    trigger_ratio: float = COMPACTION_TRIGGER_RATIO,
+    keep_recent_turns: int = KEEP_RECENT_TURNS,
+    timeout_s: float | None = None,
+) -> tuple[list[Message], Usage, bool]:
+    """Summarize older turns into a checkpoint message when over budget.
+
+    Keeps the system message and the newest ``keep_recent_turns`` complete
+    assistant/tool interaction groups intact (no orphaned ``tool_call_id``).
+    Rolls back to the original ``messages`` if the summary is empty, the LLM
+    call fails/times out, or the compacted history is not strictly smaller.
+    """
+    if char_budget <= 0 or len(messages) < 2:
+        return messages, Usage(), False
+
+    before_chars = estimate_messages_chars(messages)
+    threshold = int(char_budget * trigger_ratio)
+    if before_chars < threshold:
+        return messages, Usage(), False
+
+    assistant_indices = [
+        i for i, msg in enumerate(messages) if i > 0 and msg.get("role") == "assistant"
+    ]
+    if len(assistant_indices) <= keep_recent_turns:
+        return messages, Usage(), False
+
+    cut = assistant_indices[-keep_recent_turns]
+    older_slice = messages[1:cut]
+    if not older_slice:
+        return messages, Usage(), False
+
+    summary_messages: list[Message] = [
+        {"role": "system", "content": COMPACTION_SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": COMPACTION_USER_TEMPLATE.format(
+                transcript=_serialize_for_summary(older_slice)
+            ),
+        },
+    ]
+
+    try:
+        chat_coro = client.chat(messages=summary_messages, tools=None)
+        resp = (
+            await asyncio.wait_for(chat_coro, timeout=timeout_s)
+            if timeout_s is not None
+            else await chat_coro
+        )
+    except (LLMError, TimeoutError):
+        return messages, Usage(), False
+
+    summary_usage = resp.usage
+    summary_text = (resp.content or "").strip()
+    if not summary_text:
+        return messages, summary_usage, False
+
+    checkpoint_msg: Message = {
+        "role": "user",
+        "content": CHECKPOINT_MESSAGE_TEMPLATE.format(task=task, summary=summary_text),
+    }
+    candidate = [messages[0], checkpoint_msg, *messages[cut:]]
+
+    # Rollback guard: compaction must strictly reduce context size.
+    if estimate_messages_chars(candidate) >= before_chars:
+        return messages, summary_usage, False
+
+    return candidate, summary_usage, True
+
 
 # ── Placeholder detection & budget math ────────────────────────────
 
@@ -140,6 +337,9 @@ class AgentLoop:
         timeout_s: float = 300.0,
         cell_timeout_s: float = 60.0,
         vision: bool = False,
+        context_char_budget: int = DEFAULT_CONTEXT_CHAR_BUDGET,
+        prune_images_at: int = PRUNE_IMAGES_AT,
+        keep_image_messages: int = KEEP_IMAGE_MESSAGES,
     ) -> None:
         self.client = client
         self.task = task
@@ -151,6 +351,9 @@ class AgentLoop:
         self.timeout_s = timeout_s
         self.cell_timeout_s = cell_timeout_s
         self.vision = vision
+        self.context_char_budget = context_char_budget
+        self.prune_images_at = prune_images_at
+        self.keep_image_messages = keep_image_messages
 
         self._output_adapter: TypeAdapter[Any] | None = (
             TypeAdapter(output_model) if output_model is not None else None
@@ -162,6 +365,8 @@ class AgentLoop:
         self.messages: list[Message] = []
         self.steps = 0
         self.usage = Usage()
+        self.image_prunes = 0
+        self.compactions = 0
         self._start_time: float = 0.0
         self._finalizing: bool = False
         self._budget_hit: RunStatus | None = None
@@ -420,6 +625,30 @@ class AgentLoop:
 
                     if self._finalizing:
                         self.messages.append({"role": "user", "content": DELIVERY_ONLY_PROMPT})
+
+                # M4 context engineering: batch image pruning first, then client-side compaction.
+                pruned = prune_images(
+                    self.messages,
+                    prune_at=self.prune_images_at,
+                    keep=self.keep_image_messages,
+                )
+                if pruned is not None:
+                    self.messages = pruned
+                    self.image_prunes += 1
+
+                remaining_s = max(0.05, self.timeout_s - (time.monotonic() - self._start_time))
+                if not self._finalizing and remaining_s > 2.0:
+                    compacted_msgs, summary_usage, did_compact = await compact_messages(
+                        self.messages,
+                        self.client,
+                        task=self.task,
+                        char_budget=self.context_char_budget,
+                        timeout_s=min(60.0, remaining_s * 0.5),
+                    )
+                    self.usage = self.usage + summary_usage
+                    if did_compact:
+                        self.messages = compacted_msgs
+                        self.compactions += 1
 
                 tools = self._build_tools(delivery_only=self._finalizing)
                 remaining_s = max(0.05, self.timeout_s - (time.monotonic() - self._start_time))

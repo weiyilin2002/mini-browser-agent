@@ -116,6 +116,26 @@
 
 ---
 
+## [M4] 上下文工程 — 2026-12-30
+
+### 新增功能
+
+- `src/mini_browser_agent/prompt.py`：新增 `COMPACTION_SYSTEM_PROMPT`、`COMPACTION_USER_TEMPLATE`、`CHECKPOINT_MESSAGE_TEMPLATE`，引导模型将旧交互压缩为 4 段结构化摘要（目标 / 已完成进度 / 关键数据与工作区文件 / 下一步）。
+- `src/mini_browser_agent/agent.py`：新增上下文工程机制并接入 `AgentLoop.run()`：
+  - **图像批量裁剪（`prune_images()`）**：带图消息数 `≤ 20` 时返回 `None` 不改写历史（保护 provider 前缀缓存）；超过 `20` 条时一次性将旧 `image_url` 替换为 `[older screenshot removed]`，仅保留最新 `2` 条。代码内已注释说明与 `browser-use` 基准（705 步仅 1.6M / 27.8M 缓存命中）的缓存取舍。
+  - **字符预算估计（`estimate_messages_chars()`）**：文本与工具调用按实计算，活跃图片按固定权重 `_IMAGE_CHAR_ESTIMATE=1_500` 计入，避免 base64 体积误触发文本压缩。
+  - **客户端摘要压缩（`compact_messages()`）**：对话超过 `context_char_budget`（默认 `90_000`）的 `75%` 时，按完整 `assistant/tool` 交互组切分（保留 `system` 消息与最近 `2` 组完整交互，不破坏 `tool_call_id` 配对），调用同一 `client.chat(..., tools=None)` 生成 checkpoint 替换旧历史并累加摘要 token 用量。
+  - **压缩回滚校验**：若摘要为空、调用抛出 `LLMError`/`TimeoutError`，或压缩后字符数 `>=` 压缩前字符数，自动回滚保留原历史。
+- `tests/test_context.py`：新增 9 项单测与 `AgentLoop` 端到端集成测试（零付费 API），覆盖阈值保护、批量裁剪保留最近 2 条、摘要压缩保留最近 2 组交互、低预算/少轮跳过、摘要变大回滚、空摘要/`LLMError` 回滚及主循环自动裁剪与压缩接线。
+
+### 测试结果
+
+- `uv run pytest -v`：49 passed in 26.18s（M0–M3: 40 + M4: 9，零警告）
+- `uv run ruff check .`：All checks passed!
+- 全量测试与验收通过，归档并推送远程（状态：`DONE`）
+
+---
+
 ## 约定
 
 - 状态格式：TODO / IN_PROGRESS / TESTING / DONE / BLOCKED
