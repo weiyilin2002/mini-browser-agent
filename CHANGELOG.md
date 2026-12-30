@@ -164,7 +164,7 @@
 
 ---
 
-## [M5b] 前端 Web UI（TESTING） — 2026-12-30
+## [M5b] 前端 Web UI — 2026-12-31
 
 ### 新增功能
 
@@ -178,6 +178,7 @@
 
 - `uv run pytest -v`：56 passed in 31.66s（零警告）
 - `uv run ruff check .`：All checks passed!
+- 人工验收通过，`M5b-1`~`M5b-4` 归档为 `DONE` 并回填 `PROJECT.md`（下一阶段起点：M6 打磨与评测，及服务器就绪后补验 `M5-7`/`M5-8`）
 
 ---
 

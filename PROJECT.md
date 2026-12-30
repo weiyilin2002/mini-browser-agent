@@ -279,6 +279,11 @@ GET  /health          → 存活检查
 - **验收**：**服务器上完成 1 个真实任务**（如：抓取某公开列表页数据 → 输出 JSON 文件），全程记录 steps/usage/cost 三个数据
 - **验收回填（2026-12-30，M5-1~M5-6 DONE；M5-7/M5-8 待服务器补验）**：完成 `server.py`（FastAPI 路由、`aiosqlite` WAL 持久化、`RunManager` 2 并发限流返回 429 与每任务独立 workspace/标签页隔离、API Key 隔离）、`Dockerfile`/`docker-compose.yml`/`.env.example`/`.dockerignore` 与 `scripts/smoke.py`；新增 6 项零付费集成测试，全量 55 项测试全绿，ruff 零告警。服务器容器启动与真实任务冒烟待 Linux 服务器就绪后补验，不阻塞 M5b。
 
+### M5b 前端 Web UI（1-2 天，ADR-010）
+- **内容**：纯静态 `static/index.html`、`style.css`、`app.js` 开发者控制台（任务提交、自动轮询、KPI 卡片、输出复制、文件下载与截图预览、分页历史）+ FastAPI `StaticFiles` 挂载
+- **验收**：网页可提交任务、轮询状态、查看历史与工作区文件，不遮挡 API 路由
+- **验收回填（2026-12-31，DONE）**：完成零框架、零 CDN 依赖的静态控制台页面与 `server.py` 静态路由挂载（`Dockerfile` 与 wheel 自动打包 `static/`）；新增静态页面与 API 不遮挡集成测试，全量 56 项测试全绿，ruff 零告警，本机联调通过。
+
 ### M6 打磨与评测（可选，1-2 周）
 - **内容**：judge 判定（二期）、结构化输出样例、5-10 个真实任务的成功率/成本记录、README 与项目书回填
 - **验收**：产出可写进简历的指标段落（自测数据，注明测试集规模）
