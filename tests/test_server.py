@@ -488,6 +488,8 @@ async def test_static_web_ui_served_without_shadowing_api(
         assert "javascript" in js_resp.headers.get("content-type", "")
         assert "/runs" in js_resp.text
         assert "/health" in js_resp.text
+        assert "DELETE" in js_resp.text
+        assert "操作" in index_resp.text
 
         # Ensure API endpoints remain unshadowed.
         health_resp = await client.get("/health")
@@ -497,3 +499,77 @@ async def test_static_web_ui_served_without_shadowing_api(
         runs_resp = await client.get("/runs")
         assert runs_resp.status_code == 200
         assert runs_resp.json()["total"] == 0
+
+
+async def test_delete_run_completed_running_conflict_and_missing(
+    tmp_path: Path,
+    shared_browser: HeadlessBrowser,
+) -> None:
+    """DELETE /runs/{id} returns 404 for missing, 409 for active, and deletes terminal runs."""
+    entered_count = [0]
+    both_entered = asyncio.Event()
+    release = asyncio.Event()
+    page_url = _data_url("<!doctype html><html><head><title>delete-me</title></head></html>")
+
+    def factory() -> LLMClient:
+        # Mark immediately on first llm call after python cell executes.
+        class _SingleGateLLM(_GatedLLM):
+            async def chat(
+                self,
+                messages: list[Message],
+                tools: list[dict[str, Any]] | None = None,
+                tool_choice: str | dict[str, Any] | None = None,
+            ) -> ChatResponse:
+                self._step += 1
+                if self._step == 1:
+                    code = (
+                        "import pathlib\n"
+                        f"info = goto({self.page_url!r})\n"
+                        "pathlib.Path('marker.txt').write_text(info['title'], encoding='utf-8')\n"
+                    )
+                    return python_call(code)
+                self._entered_count[0] += 1
+                self._both_entered.set()
+                await self._release.wait()
+                return finish_call(result={"deleted": False}, success=True)
+
+        return _SingleGateLLM("del", page_url, entered_count, both_entered, release)
+
+    cfg = _make_config(tmp_path)
+    app = create_app(
+        config=cfg,
+        llm_client_factory=factory,
+        browser=shared_browser,
+        manage_browser=False,
+        load_env=False,
+    )
+    async with _running_client(app) as client:
+        assert (await client.delete("/runs/nonexistent")).status_code == 404
+
+        create_resp = await client.post("/runs", json={"task": "Task to delete"})
+        assert create_resp.status_code == 202
+        run_id = create_resp.json()["run_id"]
+
+        await asyncio.wait_for(both_entered.wait(), timeout=20.0)
+
+        conflict = await client.delete(f"/runs/{run_id}")
+        assert conflict.status_code == 409
+        assert (await client.get(f"/runs/{run_id}")).status_code == 200
+
+        release.set()
+        rec = await _poll_until_done(client, run_id)
+        assert rec["status"] == "completed"
+
+        ws_dir = Path(cfg.workspace_root) / run_id
+        assert (ws_dir / "marker.txt").is_file()
+
+        # Give asyncio a moment to run finally cleanup and release _active_run_ids.
+        await asyncio.sleep(0.1)
+
+        del_resp = await client.delete(f"/runs/{run_id}")
+        assert del_resp.status_code == 200
+        assert del_resp.json() == {"run_id": run_id, "deleted": True}
+
+        assert (await client.get(f"/runs/{run_id}")).status_code == 404
+        assert (await client.get("/runs")).json()["total"] == 0
+        assert not ws_dir.exists()

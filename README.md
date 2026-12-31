@@ -164,13 +164,13 @@ uv run python scripts/eval_bench.py --out eval_results.json
 
 ## 测试体系
 
-- **零付费确定性测试**：`tests/` 共 **65 项**自动化测试（`filterwarnings = ["error"]`），覆盖：
+- **零付费确定性测试**：`tests/` 共 **66 项**自动化测试（`filterwarnings = ["error"]`），覆盖：
   - `test_repl.py`（11）：状态持久、loopback token 认证、环境白名单、超时恢复、孙进程清理、输出截断、原子 checkpoint、父死自杀、`show_image` 降采样
   - `test_cdp.py`（7）：`data:` URL 真实无头 Chromium 集成测试与超时重启后浏览器状态存活
   - `test_llm.py`（8）：`MockTransport` 测试工具调用解析、视觉模型切换、429/5xx/超时重试与 `Retry-After` 封顶
   - `test_agent.py`（15）：主循环全分支（`delivery_at`、delivery-only 禁 `python`、占位/Schema 修复轮、内联 Tool Schema 展平、`partial.json` 兜底）
   - `test_context.py`（9）：批量图像裁剪（>20 留 2）、摘要压缩与变大/空摘要/异常回滚
-  - `test_server.py`（7）：`ASGITransport` 并发隔离、`429`、SQLite 重启持久、分页、路径穿越防护、API Key 隔离、静态 Web UI
+  - `test_server.py`（8）：`ASGITransport` 并发隔离、`429`、SQLite 重启持久、分页、终态删除与运行中 `409`、路径穿越防护、API Key 隔离、静态 Web UI
   - `test_cleanup.py`（4）：过期清理、活跃保护、嵌套文件 mtime 判定、`RunManager` 启动触发
   - `test_judge.py`（4）：Judge JSON/围栏解析、workspace 证据摘要、vision 开关、异常降级
 

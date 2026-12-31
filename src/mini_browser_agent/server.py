@@ -75,6 +75,13 @@ class CreateRunResponse(BaseModel):
     status: str = "running"
 
 
+class DeleteRunResponse(BaseModel):
+    """Confirmation returned after deleting a terminal run."""
+
+    run_id: str
+    deleted: bool = True
+
+
 class RunRecord(BaseModel):
     """Persisted representation of a single run."""
 
@@ -267,6 +274,13 @@ class RunStore:
             row = await cursor.fetchone()
         return _row_to_record(row) if row is not None else None
 
+    async def delete_run(self, run_id: str) -> bool:
+        """Delete a single run row by ID. Returns ``True`` if a row was removed."""
+        async with self._connect() as conn:
+            cursor = await conn.execute("DELETE FROM runs WHERE run_id = ?", (run_id,))
+            await conn.commit()
+            return (cursor.rowcount or 0) > 0
+
     async def list_runs(self, limit: int = 20, offset: int = 0) -> tuple[list[RunRecord], int]:
         """List run records ordered newest-first with total count."""
         async with self._connect() as conn:
@@ -404,6 +418,10 @@ def cleanup_expired_workspaces(
 
 class ConcurrencyLimitError(RuntimeError):
     """Raised when ``POST /runs`` arrives while ``max_concurrency`` slots are occupied."""
+
+
+class RunActiveError(RuntimeError):
+    """Raised when attempting to delete a run that is still executing."""
 
 
 class RunManager:
@@ -544,6 +562,40 @@ class RunManager:
 
         return CreateRunResponse(run_id=run_id, status="running")
 
+    async def delete_run(self, run_id: str) -> bool:
+        """Delete a terminal run record and its workspace directory.
+
+        Raises ``RunActiveError`` if the run is still active. Returns ``False``
+        when ``run_id`` does not exist.
+        """
+        if run_id in self._active_run_ids:
+            raise RunActiveError("Cannot delete a running task")
+
+        record = await self.store.get_run(run_id)
+        if record is None:
+            return False
+        if record.status == "running" or run_id in self._active_run_ids:
+            raise RunActiveError("Cannot delete a running task")
+
+        deleted = await self.store.delete_run(run_id)
+        if not deleted:
+            return False
+
+        root_resolved = self.workspace_root.resolve()
+        ws_dir = (root_resolved / run_id).resolve()
+        if (
+            ws_dir != root_resolved
+            and ws_dir.is_relative_to(root_resolved)
+            and ws_dir.is_dir()
+            and not ws_dir.is_symlink()
+        ):
+            try:
+                shutil.rmtree(ws_dir)
+            except OSError as exc:
+                logger.warning("Failed to remove workspace %s for deleted run %s: %s", ws_dir, run_id, exc)
+
+        return True
+
     async def _execute_run(self, run_id: str, req: CreateRunRequest) -> None:
         t0 = time.monotonic()
         tab: BrowserTab | None = None
@@ -666,6 +718,16 @@ def create_app(
         if record is None:
             raise HTTPException(status_code=404, detail="Run not found")
         return record
+
+    @app.delete("/runs/{run_id}", response_model=DeleteRunResponse)
+    async def delete_run(run_id: str) -> DeleteRunResponse:
+        try:
+            deleted = await manager.delete_run(run_id)
+        except RunActiveError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Run not found")
+        return DeleteRunResponse(run_id=run_id, deleted=True)
 
     @app.get("/runs/{run_id}/files", response_model=RunFilesResponse)
     async def list_run_files(run_id: str) -> RunFilesResponse:

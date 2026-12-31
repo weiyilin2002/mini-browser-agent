@@ -386,6 +386,53 @@
     }
   }
 
+  function clearDetail() {
+    state.selectedRunId = null;
+    state.currentRecord = null;
+    stopPolling();
+    highlightSelectedRow();
+    el.detailContent.hidden = true;
+    el.detailEmpty.hidden = false;
+    el.detailFilesList.textContent = "";
+    el.detailFilesList.hidden = true;
+    el.detailFilesEmpty.hidden = false;
+  }
+
+  async function deleteRun(runId, button) {
+    if (!window.confirm("确认删除该条运行记录及其工作区文件？此操作不可撤销。")) {
+      return;
+    }
+
+    button.disabled = true;
+    const prevLabel = button.textContent;
+    button.textContent = "删除中...";
+    showFormError("");
+
+    try {
+      const resp = await fetch(`/runs/${encodeURIComponent(runId)}`, { method: "DELETE" });
+      if (!resp.ok) {
+        const detail = await extractErrorMessage(resp);
+        showFormError(`删除失败 (HTTP ${resp.status})：${detail}`);
+        button.disabled = false;
+        button.textContent = prevLabel;
+        return;
+      }
+
+      if (state.selectedRunId === runId) {
+        clearDetail();
+      }
+      const nextOffset =
+        state.offset > 0 && state.offset >= state.total - 1
+          ? Math.max(0, state.offset - PAGE_SIZE)
+          : state.offset;
+      await loadHistory(nextOffset);
+    } catch {
+      showFormError("删除请求失败，请确认服务正在运行。");
+      button.disabled = false;
+      button.textContent = prevLabel;
+    }
+  }
+
   function renderHistory(data) {
     const runs = Array.isArray(data.runs) ? data.runs : [];
     state.total = Number(data.total || 0);
@@ -434,7 +481,23 @@
         timeTd.className = "cell-mono";
         timeTd.textContent = formatTime(run.created_at);
 
-        tr.append(statusTd, taskTd, stepsTd, durTd, costTd, timeTd);
+        const actionsTd = document.createElement("td");
+        actionsTd.className = "cell-actions";
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.className = "btn btn-danger-ghost btn-xs";
+        deleteBtn.textContent = "删除";
+        if (!TERMINAL_STATUSES.has(run.status)) {
+          deleteBtn.disabled = true;
+          deleteBtn.title = "运行中的任务不可删除";
+        }
+        deleteBtn.addEventListener("click", (event) => {
+          event.stopPropagation();
+          deleteRun(run.run_id, deleteBtn);
+        });
+        actionsTd.appendChild(deleteBtn);
+
+        tr.append(statusTd, taskTd, stepsTd, durTd, costTd, timeTd, actionsTd);
         el.historyTbody.appendChild(tr);
       }
     }
@@ -454,6 +517,15 @@
       });
       if (!resp.ok) return;
       const data = await resp.json();
+      if (
+        Array.isArray(data.runs) &&
+        data.runs.length === 0 &&
+        state.offset > 0 &&
+        Number(data.total || 0) > 0
+      ) {
+        await loadHistory(Math.max(0, state.offset - PAGE_SIZE));
+        return;
+      }
       renderHistory(data);
     } catch {
       // Leave current table untouched if refresh fails.

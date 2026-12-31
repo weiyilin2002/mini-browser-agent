@@ -269,6 +269,18 @@ body {
   border-color: var(--border-strong);
 }
 
+.btn-danger-ghost {
+  background: var(--surface);
+  color: var(--muted);
+  border-color: var(--border);
+}
+
+.btn-danger-ghost:hover:not(:disabled) {
+  background: var(--error-bg);
+  color: var(--error-fg);
+  border-color: var(--error-border);
+}
+
 /* ── Form ───────────────────────────────────────────────────────── */
 
 .form {
@@ -753,6 +765,10 @@ input[type="number"]:focus {
 .cell-mono {
   font-family: var(--font-mono);
   font-size: 12px;
+  white-space: nowrap;
+}
+
+.cell-actions {
   white-space: nowrap;
 }
 

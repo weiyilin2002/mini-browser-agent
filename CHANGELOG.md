@@ -213,6 +213,21 @@
 
 ---
 
+## [增强] 历史记录删除（DELETE /runs/{run_id}） — 2026-12-31
+
+### 新增功能
+
+- `src/mini_browser_agent/server.py`：新增 `DELETE /runs/{run_id}`（`DeleteRunResponse`、`RunActiveError`、`RunStore.delete_run()`、`RunManager.delete_run()`），运行中任务返回 `409 Conflict`，不存在返回 `404`，终态任务同步删除 SQLite 记录与对应 `workspaces/<run_id>/` 目录。
+- `src/mini_browser_agent/static/`（`index.html`、`style.css`、`app.js`）：运行历史表格新增「操作」列与删除按钮（运行中禁用、`stopPropagation`、二次确认弹窗、删当前选中项自动清空右侧详情、删空末页自动回退上一页）。
+- `tests/test_server.py`：新增 `test_delete_run_completed_running_conflict_and_missing`，并扩展静态页面断言。
+
+### 测试结果
+
+- `uv run pytest -v`：66 passed in 31.54s（零警告）
+- `uv run ruff check .`：All checks passed!
+
+---
+
 ## 约定
 
 - 状态格式：TODO / IN_PROGRESS / TESTING / DONE / BLOCKED
