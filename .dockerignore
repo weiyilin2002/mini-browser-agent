@@ -12,5 +12,6 @@ data/
 runs.db*
 tests/
 scripts/
+interview.md
 *.log
 logs/

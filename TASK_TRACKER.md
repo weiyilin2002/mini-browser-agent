@@ -16,8 +16,8 @@
 | M4 上下文工程 | 5 | 5 | DONE | 3-4 天 |
 | M5 服务化部署 | 8 | 6 | IN_PROGRESS | 4-5 天 |
 | M5b 前端 Web UI | 4 | 4 | DONE | 1-2 天 |
-| M6 打磨评测 | 4 | 0 | TODO | 1-2 周 |
-| **合计** | **52** | **46** | | **~5-6 周** |
+| M6 打磨评测 | 4 | 4 | DONE | 1-2 周 |
+| **合计** | **52** | **50** | | **~5-6 周** |
 
 ---
 
@@ -146,13 +146,14 @@
 ## M6：打磨与评测（可选，1-2 周）
 
 > 前置依赖：M5 | 出口标准：可写进简历的指标段落
+> ✅ 已完成（2026-12-31）
 
 | ID | 任务 | 优先级 | 状态 | 验收标准 |
 |---|---|---|---|---|
-| M6-1 | workspace 自动清理（7 天过期） | P2 | TODO | 过期 workspace 被清理 |
-| M6-2 | judge 判定（二期可选） | P3 | TODO | judge 输出判定结果 |
-| M6-3 | 跑 5-10 个真实任务，记录成功率/成本/步数 | P2 | TODO | 产出评测数据表 |
-| M6-4 | README 定稿 + PROJECT.md 回填验收结果 | P1 | TODO | README 含差异表+安全声明+评测数据 |
+| M6-1 | workspace 自动清理（7 天过期） | P2 | DONE | 过期 workspace 被清理 |
+| M6-2 | judge 判定（二期可选） | P3 | DONE | judge 输出判定结果 |
+| M6-3 | 跑 5-10 个真实任务，记录成功率/成本/步数 | P2 | DONE | 产出评测数据表 |
+| M6-4 | README 定稿 + PROJECT.md 回填验收结果 | P1 | DONE | README 含差异表+安全声明+评测数据 |
 
 ---
 
@@ -193,14 +194,17 @@ M0 ──► M2 ──┘                  ├──► M5 ──► M5b ──�
 | 2026-12-30 | M5 | 本机验收通过（55 passed，ruff 零告警），M5-1~M5-6 归档为 DONE 并回填 PROJECT.md（M5-7/M5-8 待服务器补验），准备进入 M5b | Coding Agent |
 | 2026-12-30 | M5b | 完成纯静态开发者控制台 Web UI（`static/index.html`、`style.css`、`app.js`）、`server.py` 挂载 `StaticFiles` 及静态资源测试（56 passed，ruff 零告警），标为 `TESTING` 待人工验收 | Coding Agent |
 | 2026-12-31 | M5b | 前端 Web UI 验收通过，M5b-1~M5b-4 归档为 DONE（累计 46/52 DONE，56 passed）并回填 PROJECT.md，暂存进度待指令启动 M6 | Coding Agent |
+| 2026-12-31 | M6 | 完成 workspace 自动清理（`cleanup_expired_workspaces` + `scripts/cleanup.py`）、`judge.py` 独立裁判、`scripts/eval_bench.py` 6 真实任务评测（`deepseek-chat`，Judge 6/6、成本 `$0.04249`）与 `README.md` 定稿（64 passed，ruff 零告警），标为 `TESTING` 待人工验收 | Coding Agent |
+| 2026-12-31 | M6 | 落地结构化输出契约优化（`_inline_json_schema()` 展平嵌入 `finish` 工具 Schema + `prompt.py` 交付规则 + `eval_bench.py` 全任务 Pydantic `output_model`）并复跑 v2 基准：严格规则通过率 `1/6 (16.7%) → 6/6 (100.0%)`、平均耗时 `36.6s → 25.6s`、输出 Token `-11.6%`（65 passed，ruff 零告警，仍保持 `TESTING` 待指令归档） | Coding Agent |
+| 2026-12-31 | M6 | M6-1~M6-4 验收归档为 DONE（累计 50/52 DONE，仅余 M5-7/M5-8 待服务器补验；65 passed，ruff 零告警），回填 PROJECT.md 并提交推送 | Coding Agent |
 
 ---
 
 ## 验收检查清单（Definition of Done）
 
-- [x] `pytest` 全绿（FakeLLM + 真实 Chromium，零付费 API）—— M0~M5b 共 56 项测试全绿（含 MockTransport、上下文裁剪/压缩/回滚、FastAPI 服务化并发/持久化/路径防护与静态 Web UI、真实 REPL 与无头 Chromium 集成测试）
+- [x] `pytest` 全绿（FakeLLM + 真实 Chromium，零付费 API）—— M0~M6 共 65 项测试全绿（含 MockTransport、上下文裁剪/压缩/回滚、FastAPI 服务化、静态 Web UI、过期清理、Judge 裁判、内联 Tool Schema、真实 REPL 与无头 Chromium 集成测试）
 - [ ] 服务器上 1 个真实任务端到端跑通，steps/usage/cost 有记录
 - [ ] REPL 超时恢复在 Windows 与 Linux 双平台通过
 - [ ] Docker 单容器可一键重建，重启服务历史记录不丢
-- [ ] README 写明架构参考 + 实现差异表 + 安全边界声明
-- [ ] PROJECT.md 每个里程碑验收结果已回填
+- [x] README 写明架构参考 + 实现差异表 + 安全边界声明及 6 任务 v1/v2 真实评测数据
+- [x] PROJECT.md 每个里程碑验收结果已回填（M0~M6 已全部回填，M5-7/M5-8 待服务器就绪补验）

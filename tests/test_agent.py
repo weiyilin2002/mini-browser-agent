@@ -398,3 +398,41 @@ async def test_llm_error_degrades_to_error_status_with_partial(tmp_path: Path) -
     assert result.success is False
     assert result.error is not None and "400" in result.error
     assert result.partial == {"file": "saved.json", "value": {"k": "v"}}
+
+
+class _NestedItem(BaseModel):
+    name: str
+    price: float
+
+
+@pytest.mark.asyncio
+async def test_structured_output_embeds_inlined_schema_in_finish_tool() -> None:
+    """Nested Pydantic output_model embeds an inlined JSON schema with no dangling $ref."""
+    llm = FakeLLM([
+        finish_call(
+            result=[{"name": "Book A", "price": 12.5}, {"name": "Book B", "price": 19.0}],
+            success=True,
+        ),
+    ])
+    res = await AgentLoop(
+        llm,
+        task="Extract books",
+        output_model=list[_NestedItem],
+        max_steps=5,
+    ).run()
+
+    assert res.status == RunStatus.COMPLETED
+    assert res.success is True
+    assert res.output == [
+        _NestedItem(name="Book A", price=12.5),
+        _NestedItem(name="Book B", price=19.0),
+    ]
+
+    sent_tools = llm.requests[0]["tools"]
+    assert sent_tools is not None
+    finish_schema = next(t for t in sent_tools if t["function"]["name"] == "finish")
+    result_prop = finish_schema["function"]["parameters"]["properties"]["result"]
+    assert result_prop["type"] == "array"
+    assert result_prop["items"]["type"] == "object"
+    assert set(result_prop["items"]["properties"].keys()) == {"name", "price"}
+    assert "$ref" not in json.dumps(result_prop)

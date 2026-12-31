@@ -22,6 +22,9 @@ env/
 *.swp
 *.swo
 
+# Local interview notes (do not commit)
+interview.md
+
 # Environment and secrets
 .env
 .env.local

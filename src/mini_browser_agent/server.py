@@ -17,9 +17,10 @@ import datetime as dt
 import inspect
 import json
 import logging
+import shutil
 import time
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Collection
 from contextlib import asynccontextmanager
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Annotated, Any
@@ -333,6 +334,71 @@ def _list_workspace_files(workspace_root: Path, run_id: str) -> list[FileEntry]:
     return entries
 
 
+# ── Workspace expiration cleanup (M6-1) ────────────────────────────
+
+
+def _latest_tree_mtime(directory: Path) -> float:
+    """Return newest mtime across ``directory`` and its non-symlink descendants."""
+    latest = directory.stat().st_mtime
+    for entry in directory.rglob("*"):
+        if entry.is_symlink():
+            continue
+        with contextlib.suppress(OSError):
+            mtime = entry.stat().st_mtime
+            if mtime > latest:
+                latest = mtime
+    return latest
+
+
+def cleanup_expired_workspaces(
+    workspace_root: Path | str,
+    *,
+    retention_days: int = 7,
+    active_run_ids: Collection[str] = (),
+    now: float | None = None,
+    dry_run: bool = False,
+) -> list[str]:
+    """Delete run workspace directories older than ``retention_days``.
+
+    Skips regular files, symlinks, and any directory whose name is in
+    ``active_run_ids``. Returns sorted names of removed (or matched in
+    ``dry_run`` mode) directories.
+    """
+    if retention_days <= 0:
+        return []
+
+    root = Path(workspace_root).resolve()
+    if not root.is_dir():
+        return []
+
+    cutoff = (time.time() if now is None else now) - retention_days * 86_400.0
+    active_set = set(active_run_ids)
+    removed: list[str] = []
+
+    for child in root.iterdir():
+        if child.is_symlink() or not child.is_dir():
+            continue
+        if child.name in active_set:
+            continue
+        try:
+            latest_mtime = _latest_tree_mtime(child)
+        except OSError:
+            continue
+        if latest_mtime >= cutoff:
+            continue
+        if dry_run:
+            removed.append(child.name)
+            continue
+        try:
+            shutil.rmtree(child)
+        except OSError as exc:
+            logger.warning("Failed to remove expired workspace %s: %s", child, exc)
+            continue
+        removed.append(child.name)
+
+    return sorted(removed)
+
+
 # ── Run lifecycle & concurrency manager ────────────────────────────
 
 
@@ -350,6 +416,7 @@ class RunManager:
         llm_client_factory: Callable[[], LLMClient] | None = None,
         browser: HeadlessBrowser | None = None,
         manage_browser: bool | None = None,
+        cleanup_interval_s: float = 21_600.0,
     ) -> None:
         self.config = config
         self.workspace_root = Path(config.workspace_root).resolve()
@@ -359,6 +426,8 @@ class RunManager:
         )
         self._browser = browser
         self._owns_browser = (browser is None) if manage_browser is None else manage_browser
+        self._cleanup_interval_s = cleanup_interval_s
+        self._cleanup_task: asyncio.Task[None] | None = None
         self._browser_lock = asyncio.Lock()
         self._active_run_ids: set[str] = set()
         self._active_tasks: dict[str, asyncio.Task[None]] = {}
@@ -368,11 +437,36 @@ class RunManager:
     def active_run_count(self) -> int:
         return len(self._active_run_ids)
 
+    def _run_workspace_cleanup(self) -> list[str]:
+        removed = cleanup_expired_workspaces(
+            self.workspace_root,
+            retention_days=self.config.workspace_retention_days,
+            active_run_ids=self._active_run_ids,
+        )
+        if removed:
+            logger.info(
+                "Cleaned up %d expired workspace(s) (retention=%dd)",
+                len(removed),
+                self.config.workspace_retention_days,
+            )
+        return removed
+
+    async def _periodic_cleanup_loop(self) -> None:
+        while True:
+            await asyncio.sleep(self._cleanup_interval_s)
+            self._run_workspace_cleanup()
+
     async def start(self) -> None:
-        """Initialize SQLite store, workspace root, and owned headless Chromium."""
+        """Initialize SQLite store, workspace root, cleanup, and owned headless Chromium."""
         await self.store.init()
         await self.store.mark_stale_running_as_error()
         self.workspace_root.mkdir(parents=True, exist_ok=True)
+        self._run_workspace_cleanup()
+        if self._cleanup_interval_s > 0 and self.config.workspace_retention_days > 0:
+            self._cleanup_task = asyncio.create_task(
+                self._periodic_cleanup_loop(),
+                name="workspace-cleanup",
+            )
         if self._owns_browser:
             async with self._browser_lock:
                 self._browser = HeadlessBrowser()
@@ -380,7 +474,13 @@ class RunManager:
         self._started = True
 
     async def close(self) -> None:
-        """Cancel active run tasks and shut down the owned Chromium process."""
+        """Cancel background cleanup & active runs, and shut down owned Chromium."""
+        cleanup_task, self._cleanup_task = self._cleanup_task, None
+        if cleanup_task is not None:
+            cleanup_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await cleanup_task
+
         tasks = list(self._active_tasks.values())
         for task in tasks:
             task.cancel()

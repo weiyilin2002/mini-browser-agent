@@ -182,6 +182,37 @@
 
 ---
 
+## [M6] 打磨与评测 — 2026-12-31
+
+### 新增功能
+
+- **`M6-1` workspace 过期自动清理**：
+  - `src/mini_browser_agent/server.py`：新增 `cleanup_expired_workspaces()`（按子树最新 mtime 判断，跳过活跃 `active_run_ids`、符号链接与普通文件，支持 `dry_run`），并在 `RunManager.start()` 时自动清理一次且支持后台定时清理（`close()` 优雅取消）。
+  - `scripts/cleanup.py`：独立运维清理脚本（支持 `--workspace-root`、`--retention-days`、`--dry-run`）。
+  - `tests/test_cleanup.py`：新增 4 项单测与 `RunManager` 集成测试。
+- **`M6-2` 运行后裁判（LLM-as-a-Judge）**：
+  - `src/mini_browser_agent/judge.py`：新增 `JudgeVerdict` 与 `evaluate_run()`，独立评估任务结果与 workspace 证据（跳过 `cells/` 日志预览，开启 `vision` 时可附最近 2 张截图），支持围栏 JSON 提取与异常降级（不抛出异常）。
+  - `tests/test_judge.py`：新增 4 项零付费单测。
+- **`M6-3` 真实任务基准评测**：
+  - `scripts/eval_bench.py`：内置 6 个公开沙盒网页任务（`example_basic`、`quotes_top5`、`quotes_page2`、`books_top5_sorted`、`books_mystery_cat`、`httpbin_html`），含确定性规则校验与 `evaluate_run()` 复核，输出 Markdown 汇总表。
+  - 使用 `.env` 中 `deepseek-chat` 完成实跑：自报成功率 `6/6`（100%）、Judge 通过率 `6/6`（100%，均分 `0.99`）、首轮严格 JSON 规则通过率 `1/6`（原因：未传 `output_model` 时模型输出附带说明文字，`example.com` 现已无 `<h1>` 且 Agent 如实报告 `null`）、平均 `6.83` 步 / `36.6s`、总 Token `133,328`、总预估成本 `$0.04249`。实跑后升级 `eval_bench.py` 的 `_parse_json_if_str()` 支持提取内嵌 JSON 块。
+- **`M6-4` README 定稿**：
+  - 重写 `README.md`：更新过时 M5 注释，补全模块总览、与 `browser-use` v1.0.10 差异对比表、本地/Docker 快速启动、运维与评测脚本说明、真实任务评测数据（含 v1 vs v2 优化前后对比）与洞察、诚实安全边界声明及 65 项零付费测试体系说明。
+- **结构化输出契约优化与 v2 基准复测（方案 A + 方案 B）**：
+  - `src/mini_browser_agent/agent.py`：新增 `_inline_json_schema()` 展平 Pydantic `#/$defs/*` 引用（含递归自引用保护与根级 `$defs` 提升），并在 `_build_tools()` 将完整 Schema 嵌入 `finish.parameters.properties.result`。
+  - `src/mini_browser_agent/prompt.py`：`SYSTEM_PROMPT` 与 `build_system_prompt()` 补强结构化交付指令（禁止前后缀解释文字与 Markdown 围栏）。
+  - `scripts/eval_bench.py`：为全部 6 个基准任务声明 Pydantic `output_model`，`rule_check` 恢复为严格校验结构化对象本身（移除宽松文本抠取）。
+  - `tests/test_agent.py`：新增 `test_structured_output_embeds_inlined_schema_in_finish_tool`。
+  - v2 真实复跑（`deepseek-chat`）：严格结构化规则通过率 **`1/6 (16.7%) → 6/6 (100.0%)`**、平均耗时 **`36.6s → 25.6s`（-30.1%）**、输出 Token **`7,820 → 6,916`（-11.6%）**、总成本 `$0.04249 → $0.04874`；Judge 为 `5/6`（`example_basic` 因去除解释文字后离线 Judge 凭过时记忆误判无 `<h1>` 的真实页面，已记录为后续改进点）。
+
+### 测试结果
+
+- `uv run pytest -v`：65 passed in 30.73s（零警告）
+- `uv run ruff check .`：All checks passed!
+- 人工验收通过，`M6-1`~`M6-4` 归档为 `DONE`（累计 50/52 DONE）并回填 `PROJECT.md`，已提交推送远程
+
+---
+
 ## 约定
 
 - 状态格式：TODO / IN_PROGRESS / TESTING / DONE / BLOCKED

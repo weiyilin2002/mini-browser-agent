@@ -321,6 +321,44 @@ def _preview_value(value: Any, max_len: int = 40) -> str:
     return text if len(text) <= max_len else f"{text[:max_len]}..."
 
 
+def _inline_json_schema(schema: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Inline ``#/$defs/*`` references so a schema can sit inside ``finish.parameters``.
+
+    Pydantic's ``TypeAdapter.json_schema()`` places referenced model definitions
+    at the schema root under ``$defs``. When that schema is nested under
+    ``parameters.properties.result``, JSON Pointer ``#/$defs/...`` no longer
+    resolves relative to the tool parameters root. This helper expands all
+    non-recursive references inline and returns any recursive definitions to be
+    hoisted to ``parameters["$defs"]``.
+    """
+    defs: dict[str, Any] = copy.deepcopy(schema.get("$defs") or {})
+    root = {k: copy.deepcopy(v) for k, v in schema.items() if k != "$defs"}
+    remaining_defs: dict[str, Any] = {}
+
+    def resolve(node: Any, active: frozenset[str]) -> Any:
+        if isinstance(node, list):
+            return [resolve(item, active) for item in node]
+        if not isinstance(node, dict):
+            return node
+
+        ref = node.get("$ref")
+        if isinstance(ref, str) and ref.startswith("#/$defs/"):
+            name = ref.removeprefix("#/$defs/")
+            if name in defs and name not in active:
+                expanded = resolve(copy.deepcopy(defs[name]), active | {name})
+                siblings = {k: resolve(v, active) for k, v in node.items() if k != "$ref"}
+                if siblings and isinstance(expanded, dict):
+                    return {**expanded, **siblings}
+                return expanded
+            if name in defs:
+                remaining_defs[name] = copy.deepcopy(defs[name])
+            return copy.deepcopy(node)
+
+        return {k: resolve(v, active) for k, v in node.items()}
+
+    return resolve(root, frozenset()), remaining_defs
+
+
 class AgentLoop:
     """Main tool-calling execution loop for browser automation tasks."""
 
@@ -414,9 +452,14 @@ class AgentLoop:
         if self._output_schema is None:
             return DELIVERY_ONLY_TOOLS if delivery_only else ALL_TOOLS
         finish_tool = copy.deepcopy(FINISH_TOOL)
-        finish_tool["function"]["parameters"]["properties"]["result"] = {
-            "description": "Final result conforming to the required JSON schema.",
-        }
+        result_schema, remaining_defs = _inline_json_schema(self._output_schema)
+        result_schema["description"] = (
+            "Final result conforming strictly to the required JSON schema. "
+            "Pass only the structured value with no surrounding prose."
+        )
+        finish_tool["function"]["parameters"]["properties"]["result"] = result_schema
+        if remaining_defs:
+            finish_tool["function"]["parameters"]["$defs"] = remaining_defs
         return [finish_tool] if delivery_only else [PYTHON_TOOL, finish_tool]
 
     def _init_messages(self) -> None:

@@ -287,6 +287,7 @@ GET  /health          → 存活检查
 ### M6 打磨与评测（可选，1-2 周）
 - **内容**：judge 判定（二期）、结构化输出样例、5-10 个真实任务的成功率/成本记录、README 与项目书回填
 - **验收**：产出可写进简历的指标段落（自测数据，注明测试集规模）
+- **验收回填（2026-12-31，DONE）**：完成 workspace 7 天过期自动清理（`cleanup_expired_workspaces` + `RunManager` 启动/周期清理 + `scripts/cleanup.py`）、独立 LLM-as-a-Judge 裁判（`judge.py`）、`scripts/eval_bench.py` 6 任务真实评测（`deepseek-chat`），并完成结构化输出契约优化（`_inline_json_schema()` 展平嵌入 `finish` Tool Schema + `prompt.py` 补强 + Pydantic `output_model`）：严格结构化规则通过率由 v1 `1/6 (16.7%)` 提升至 v2 `6/6 (100.0%)`，平均耗时 `36.6s → 25.6s`（-30.1%），输出 Token `-11.6%`，总成本 `$0.04874`；定稿 `README.md`（差异表 + 安全声明 + v1/v2 评测表）。全量 65 项测试全绿，ruff 零告警。
 
 ---
 

@@ -52,6 +52,9 @@ deliver an accurate result.
    - Set `success=False` and explain the concrete observed blocker in `result`
      when the page is unreachable, gated by credentials/CAPTCHA, or missing the
      requested information.
+   - When JSON or structured data is requested, pass only the pure JSON
+     value/object in `result` with no surrounding commentary, explanations, or
+     Markdown code fences.
 
 ## REPL & Browser Discipline
 
@@ -150,8 +153,9 @@ def build_system_prompt(output_schema: dict[str, Any] | None = None) -> str:
     return (
         f"{SYSTEM_PROMPT}\n"
         "## Required Structured Output Schema\n\n"
-        "When calling `finish(result=..., success=...)`, `result` MUST conform "
-        "to the following JSON Schema (pass either a matching JSON object/value "
-        "or a valid JSON string encoding it):\n"
+        "When calling `finish(result=..., success=...)`, `result` MUST contain "
+        "ONLY the structured value conforming strictly to the following JSON "
+        "Schema (no surrounding prose, explanations, or Markdown code fences; "
+        "pass either a matching JSON object/array/value or a raw JSON string):\n"
         f"```json\n{schema_json}\n```\n"
     )
